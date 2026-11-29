@@ -1805,3 +1805,13 @@ html.big .sheet-acts .btn{min-height:52px;font-size:17px}
 .sos-roam span{color:var(--muted,#5b6472)}
 .iv-rows a[href^="tel:"]{color:#1f6fd1;font-weight:700;text-decoration:underline;text-underline-offset:2px}
 .sc-n2{font-size:16px;font-weight:800;color:var(--warn-ink);margin-top:2px;letter-spacing:.01em}
+/* 창 맨 위 「‹ 뒤로」·손잡이 (2026-11-29 v106 — 아이폰 홈 화면 앱엔 뒤로가기가 없어서) */
+.sheet-top{position:sticky;top:-8px;z-index:8;display:flex;align-items:center;justify-content:center;height:46px;margin:-8px calc(-1 * max(18px,env(safe-area-inset-right))) 6px calc(-1 * max(18px,env(safe-area-inset-left)));background:var(--glass-thick,var(--card));-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);touch-action:none;cursor:grab}
+.sheet-top .sheet-grip{margin:0;width:48px;height:5px;background:rgba(60,40,20,.28)}
+.sheet-back{position:absolute;left:max(10px,env(safe-area-inset-left));top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:1px;height:36px;padding:0 13px 0 6px;border:0;border-radius:18px;background:var(--glass-regular,#fff);box-shadow:var(--glass-edge-sm,0 0 0 1px rgba(0,0,0,.1));color:var(--ink);font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.sheet-back .i{width:21px;height:21px;stroke-width:2.4}
+.sheet-back:active{transform:translateY(-50%) scale(.95)}
+html.solid .sheet-top{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none}
+html.solid .sheet-back{background:#fff;box-shadow:0 0 0 1.5px rgba(31,42,55,.22)}
+.sheet-card .iv-head{top:38px;margin-top:-6px}
+.sheet-card{overscroll-behavior:contain}

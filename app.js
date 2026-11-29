@@ -2851,15 +2851,56 @@ let SHEET = null;
 /* 창(시트)을 열면 기록 한 칸 — 휴대폰 뒤로가기·쓸어넘기기는 창만 닫고 그 화면에 머묾 */
 function openSheet(html, onMount) {
   if (!SHEET_H && !POP_SKIP) { history.pushState({ sheet: 1 }, ''); SHEET_H = true; }
-  $('#sheet-body').innerHTML = html; $('#sheet').hidden = false; try { fixOrphans($('#sheet-body')); } catch (e) {}
+  sheetDragReset(); $('#sheet-body').innerHTML = html; $('#sheet').hidden = false; try { fixOrphans($('#sheet-body')); } catch (e) {}
   const card = $('.sheet-card'); if (card) card.scrollTop = 0; // 새 창은 늘 맨 위부터(앞 창의 스크롤 자리가 남아 중간부터 보이던 것, 2026-11-27)
   document.body.style.overflow = 'hidden'; document.body.classList.add('sheet-open');
   if (onMount) onMount($('#sheet-body'));
 }
 // 일정 창 제목 줄이기(내리면 작아지며 위에 붙음) — 경계에서 떨리지 않게 48px에서 작아지고 16px에서 커짐
 (fn => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn())(() => { const card = $('.sheet-card'); if (!card) return; card.addEventListener('scroll', () => { const h = card.querySelector('.iv-head'); if (!h) return; const y = card.scrollTop; if (y > 48) h.classList.add('compact'); else if (y < 16) h.classList.remove('compact'); }, { passive: true }); });
+/* 아이폰 홈 화면 앱은 뒤로가기 단추·몸짓이 없어서(팀장님 2026-11-29) — 창 맨 위 「‹ 뒤로」, 아래로 쓸어내려 닫기, 왼쪽 끝에서 밀어 뒤로 */
+const IOS_APP = navigator.standalone === true;
+function sheetDragReset() { const c = $('.sheet-card'), b = $('.sheet-bg'); if (c) { c.style.transition = ''; c.style.transform = ''; } if (b) b.style.opacity = ''; }
+function sheetDirty() { return [...$('#sheet-body').querySelectorAll('input,textarea')].some(x => !/^(file|checkbox|radio|button|submit|hidden)$/.test(x.type) && x.value !== x.defaultValue); }
+(fn => document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn())(() => {
+  const card = $('.sheet-card'), bg = $('.sheet-bg'), grip = card && card.querySelector('.sheet-grip'); if (!card) return;
+  if (grip && !card.querySelector('.sheet-top')) { const top = document.createElement('div'); top.className = 'sheet-top'; top.innerHTML = '<button type="button" class="sheet-back" data-act="sheet-close" aria-label="뒤로 (창 닫기)">' + ic('back') + '<span>뒤로</span></button>'; grip.replaceWith(top); top.appendChild(grip); }
+  let x0 = 0, y0 = 0, t0 = 0, dy = 0, mode = '', onTop = false;
+  card.addEventListener('touchstart', e => {
+    mode = ''; if (e.touches.length !== 1) return;
+    const p = e.touches[0]; x0 = p.clientX; y0 = p.clientY; t0 = Date.now(); dy = 0;
+    onTop = !!e.target.closest('.sheet-top');
+    if (!onTop && (e.target.closest('textarea,select,[contenteditable],.leaflet-container,.tmap') || card.scrollTop > 0)) return;
+    mode = 'wait';
+  }, { passive: true });
+  card.addEventListener('touchmove', e => {
+    if (!mode) return;
+    const p = e.touches[0], ddx = p.clientX - x0, ddy = p.clientY - y0;
+    if (mode === 'wait') {
+      if (Math.abs(ddx) < 8 && Math.abs(ddy) < 8) return;
+      if (ddy > 0 && ddy > Math.abs(ddx) * 1.3 && (onTop || card.scrollTop <= 0)) { mode = 'drag'; card.style.transition = 'none'; } else { mode = ''; return; }
+    }
+    if (e.cancelable) e.preventDefault(); // 아이폰이 창 안 글을 고무줄처럼 끌어내리지 않게
+    dy = Math.max(0, ddy); card.style.transform = 'translateY(' + dy + 'px)'; if (bg) bg.style.opacity = String(Math.max(.25, 1 - dy / 420));
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 'drag') { mode = ''; return; } mode = '';
+    const fast = dy > 50 && dy / Math.max(1, Date.now() - t0) > .6;
+    card.style.transition = 'transform .2s ease'; if (bg) bg.style.transition = 'opacity .2s ease';
+    if ((dy > 110 || fast) && !sheetDirty()) { card.style.transform = 'translateY(105%)'; if (bg) bg.style.opacity = '0'; setTimeout(() => { if (bg) bg.style.transition = ''; closeSheet(); }, 190); }
+    else { if (dy > 110 || fast) toast('적던 내용이 있어요 · 「저장」이나 「닫기」를 눌러 주세요'); card.style.transform = ''; if (bg) bg.style.opacity = ''; setTimeout(() => { card.style.transition = ''; if (bg) bg.style.transition = ''; }, 220); }
+  };
+  card.addEventListener('touchend', end); card.addEventListener('touchcancel', end);
+  // 홈 화면 앱(아이폰)에서만: 왼쪽 끝에서 오른쪽으로 밀면 뒤로 — 사파리에선 사파리가 직접 해 줌
+  if (IOS_APP) {
+    let ex = -1, ey = 0;
+    document.addEventListener('touchstart', e => { ex = -1; if (e.touches.length !== 1 || TKV || RB) return; const p = e.touches[0]; if (p.clientX <= 22) { ex = p.clientX; ey = p.clientY; } }, { passive: true });
+    document.addEventListener('touchend', e => { if (ex < 0) return; const p = e.changedTouches[0], dx = p.clientX - ex, d2 = Math.abs(p.clientY - ey); ex = -1; if (dx > 70 && d2 < dx * .6) { buzz(); history.back(); } }, { passive: true });
+  }
+});
 function closeSheet(fromNav) {
   if (SHEET_H) { SHEET_H = false; if (!fromNav) { POP_SKIP = true; history.back(); } }
+  sheetDragReset();
   $('#sheet').hidden = true; $('#sheet-body').innerHTML = ''; SHEET = null; document.body.style.overflow = ''; document.body.classList.remove('sheet-open'); }
 
 /** 칸 목록으로 고치기 창 (read = 사진에서 읽은 칸) */
@@ -3638,6 +3679,10 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.4', d: '2026-11-29', title: '창 닫기가 쉬워졌어요', items: [
+    ['back', 'var(--sky)', '창 맨 위 「‹ 뒤로」', '아이폰 홈 화면 앱에는 뒤로가기 단추가 없어서, 아래에서 올라오는 창 맨 위 왼쪽에 「‹ 뒤로」를 두었어요. 누르면 창이 닫히고 보던 화면으로 돌아가요.'],
+    ['down', 'var(--coral)', '아래로 쓸어내리면 닫혀요', '창 맨 위 손잡이를 잡고, 또는 창을 맨 위까지 올린 상태에서 아래로 쓸어내리면 창이 닫혀요. 적던 글이 있으면 닫지 않고 알려 줘요.'],
+    ['plan', 'var(--warn)', '왼쪽 끝에서 밀어 뒤로', '아이폰 홈 화면 앱에서는 화면 왼쪽 끝에서 오른쪽으로 밀면 앞 화면으로 돌아가요.']] },
   { v: '8.3', d: '2026-11-29', title: '전화와 일정 카드', items: [
     ['call', 'var(--warn)', '눌러서 바로 전화', '일본 번호(숙소·식당·영사관)는 앱이 +81을 붙여 걸어서 로밍 휴대폰으로도 연결돼요. 110·119는 그대로 걸어요. 일정 메모 속 전화번호도 누르면 걸려요.'],
     ['sos', 'var(--coral)', '110이 안 걸릴 때', '로밍 휴대폰은 110이 안 걸릴 때가 있어요. 「도움이 필요해요」에 그럴 때 할 일(가게 직원·공중전화 빨간 단추·한국어 24시간 안내)을 적어 두었어요.'],
