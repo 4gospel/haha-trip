@@ -1948,3 +1948,17 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 .wl-stack .wl-card.aw:not(.last) .aw-h::after{content:"";position:absolute;left:14px;right:14px;bottom:0;border-bottom:1.5px dashed rgba(255,255,255,.38)}
 .wl-stack .wl-card.aw:not(.last) .aw-h::before{content:"";position:absolute;left:0;right:0;bottom:-8px;height:8px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.28));pointer-events:none}
 .wl-stack .wl-card.aw+.wl-card.aw{box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 -3px 8px rgba(0,0,0,.16),0 10px 24px rgba(0,0,0,.18)}
+
+/* 보안 점검(2026-11-30): 가족 암호 한 번 더 묻는 창 · 들어온 기기 목록 */
+.pgate{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(10,20,32,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.pgate-card{width:min(100%,380px);display:flex;flex-direction:column;gap:10px;padding:20px;border-radius:22px;background:var(--card);color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.pgate-card>b{display:flex;align-items:center;gap:8px;font-size:17px}
+.pgate-card .sheet-acts{margin-top:4px}
+.dev-row{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.dev-row>span:nth-child(2){flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
+.dev-row small{color:var(--soft);overflow-wrap:anywhere}
+.dev-row .pill{font-style:normal;font-size:11px;margin-left:4px}
+.dev-ic{flex:0 0 36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--fill);color:var(--sky,#2F7DE8)}
+.dev-row .btn{flex:0 0 auto}
+.sec-log{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:13px;line-height:1.45}
+.sec-log small{color:var(--soft);margin-right:4px}

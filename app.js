@@ -20,7 +20,11 @@ const norm = d => { d = d || empty(); COLS.forEach(c => d[c] = d[c] || {}); d.me
 
 let D = norm(LS.get('data', null));
 let Q = LS.get('q', []);
-let PASS = LS.get('pass', '');
+/* 들어가기(보안 점검 2026-11-30): 처음 한 번 가족 암호 → 서버가 이 휴대폰에 「기기 열쇠」(TOK)를 줌 → 그 뒤엔 열쇠만 보냄. 암호는 휴대폰에 남기지 않음(예전 판이 남긴 haha.pass는 열쇠를 받으면 지움) */
+let TOK = LS.get('tok', '');
+let PASS = TOK ? '' : LS.get('pass', '');
+if (TOK && LS.get('pass', '')) LS.del('pass');
+const IN = () => !!(PASS || TOK);
 let LOGGING = false;
 let ME = LS.get('me', '');
 const UI = { mode: LS.get('mode', 'tl'), pcat: LS.get('pcat', '전체'), recK: '전체', memK: 'note', day: {}, showPast: false };
@@ -133,7 +137,7 @@ async function kakaoNavi(name, lat, lng) {
   try { const K = await kkLoad(); if (!K.isInitialized()) K.init(key); K.Navi.start({ name: String(name || '목적지').slice(0, 40), x: Number(lng), y: Number(lat), coordType: 'wgs84' }); }
   catch (e) { toast('카카오내비를 못 열어 카카오맵으로 열어요'); location.href = web; }
 }
-const kkBtn = (r, name, cls) => r && r.lat != null && inKR(r.lat, r.lng) ? '<button type="button" class="btn kk' + (cls ? ' ' + cls : '') + '" data-act="knavi" data-lat="' + r.lat + '" data-lng="' + r.lng + '" data-name="' + esc(name || r.place || r.title || '') + '"><span class="kklogo" aria-hidden="true">K</span>카카오내비</button>' : '';
+const kkBtn = (r, name, cls) => r && r.lat != null && inKR(r.lat, r.lng) ? '<button type="button" class="btn kk' + (cls ? ' ' + cls : '') + '" data-act="knavi" data-lat="' + Number(r.lat) + '" data-lng="' + Number(r.lng) + '" data-name="' + esc(name || r.place || r.title || '') + '"><span class="kklogo" aria-hidden="true">K</span>카카오내비</button>' : '';
 const nvA = (href, cls, inner) => '<a class="' + cls + (/^(nmap|intent):/.test(href) ? ' nvapp' : '') + '" href="' + esc(href) + '"' + (/^https:/.test(href) ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? u : '';
@@ -255,7 +259,7 @@ function prepIcon(c) {
   return k || PREP_CAT[c.cat] || PREP_CAT.기타;
 }
 /** 제미나이 그림이 있으면 그것, 없으면 선 아이콘 */
-const pic = (arr, sz) => '<span class="pic" style="--cc:' + arr[1] + (sz ? ';width:' + sz + 'px;height:' + sz + 'px' : '') + '">' + ic(arr[0]) + '<img src="img/prep-' + arr[2] + '.webp" alt="" onerror="this.remove()"></span>';
+const pic = (arr, sz) => '<span class="pic" style="--cc:' + arr[1] + (sz ? ';width:' + sz + 'px;height:' + sz + 'px' : '') + '">' + ic(arr[0]) + '<img src="img/prep-' + arr[2] + '.webp" alt="" data-fb="-"></span>';
 const IT_IMG = { cruise: 'cruise', onsen: 'onsen', shinkansen: 'shinkansen', ferris: 'ferris', aquarium: 'aquarium', deer: 'deer', izakaya: 'izakaya', store: 'store', photo: 'photo', fireworks: 'fireworks', rest: 'rest', hospital: 'hospital', church: 'church', beach: 'beach', hiking: 'hiking', ski: 'ski', rentcar: 'rentcar', bike: 'bike', museum: 'museum', show: 'show', castle: 'castle', walk: 'walk', basket: 'market', park: 'park', plane: 'plane', land: 'land', train: 'train', bus: 'bus', taxi: 'taxi', bed: 'hotel', bowl: 'food', cup: 'cafe', torii: 'temple', tower: 'tower', bag: 'shop', ticket: 'ticket' };
 /** 색 네모 안의 컬러 이모티콘(네이버 단추처럼 — 팀장님 2026-11-27 「더 예쁜 이모티콘」) */
 const eb = (e, bg) => '<span class="eb" style="--eb:' + bg + '" aria-hidden="true">' + e + '</span>';
@@ -295,18 +299,57 @@ const buzz = () => { try { navigator.vibrate && navigator.vibrate(10); } catch (
 /* ---------- 서버 ---------- */
 /* 서버 부르기 — 시간 제한(약한 신호에서 「저장 중」이 끝나지 않던 것) · 기기 토큰(잠금 때도 가족 휴대폰은 들어감) — 전문가 검토 2026-11-26 */
 const SLOW_FN = { readPhoto: 1, readFile: 1, photo: 1, tripScan: 1, tripCompose: 1, tripStory: 1, photoTranslate: 1, load: 1, apply: 1, exportDoc: 1, ticketImg: 1, routes: 1, geocode: 1, notionSync: 1 };
-async function call(fn, ...args) {
+const devLabel = () => { const u = navigator.userAgent || '', st = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  const os = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(u) ? (((u.match(/;\s*([^;()]+?)\s+Build\//) || [])[1] || 'Android').replace(/^SM-/, '갤럭시 ')) : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows PC' : '기기';
+  return (os + ' · ' + (st ? '홈 화면 앱' : '브라우저')).slice(0, 40); };
+async function call(fn, ...args) { return callX('', fn, args); }
+/** 가족 암호를 한 번 더 물어야 하는 일(암호 바꾸기·여권 번호 보기·다른 기기 빼기·바깥 열쇠 넣기) */
+async function callP(fn, ...args) {
+  const p = await askPass(); if (!p) { const e = new Error('취소했어요'); e.code = 'cancel'; throw e; }
+  try { return await callX(p, fn, args); } catch (e) { if (e.code === 'need_pass') PASS_MEM = null; throw e; }
+}
+async function callX(px, fn, args) {
   let r; const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const tm = ac ? setTimeout(() => ac.abort(), SLOW_FN[fn] ? 90000 : 25000) : 0;
-  const tok = LS.get('tok', '');
+  const body = TOK ? { tok: TOK, me: ME, dev: devLabel(), fn, args } : { pass: PASS, wantTok: true, me: ME, dev: devLabel(), fn, args };
+  if (px) body.pass = px;
   try {
-    try { r = await fetch(API, { method: 'POST', body: JSON.stringify({ pass: PASS, fn, args, tok, wantTok: !tok }), signal: ac ? ac.signal : undefined }); }
+    try { r = await fetch(API, { method: 'POST', body: JSON.stringify(body), signal: ac ? ac.signal : undefined }); }
     catch (e) { const er = new Error('인터넷 연결을 확인해 주세요'); er.code = 'offline'; throw er; }
     let j; try { j = await r.json(); } catch (e) { const er = new Error(e && e.name === 'AbortError' ? '인터넷 연결을 확인해 주세요' : '서버 답이 이상해요'); er.code = e && e.name === 'AbortError' ? 'offline' : 'net'; throw er; }
-    if (j.tok) LS.set('tok', j.tok);
-    if (!j.ok) { const er = new Error(j.err === 'locked' ? '잘못된 암호가 많이 들어와 잠시 막혔어요. 10분쯤 뒤에 다시 해 주세요' : (j.msg || j.err)); er.code = j.err; throw er; }
+    if (j.tok) { TOK = j.tok; LS.set('tok', j.tok); LS.del('pass'); }
+    if (!j.ok) {
+      if (j.err === 'revoked') wipeDevice('이 휴대폰은 가족 설정에서 빠져 자료를 지웠어요. 다시 쓰려면 가족 암호로 들어와 주세요');
+      if ((j.err === 'pass' || j.err === 'enroll') && TOK && !px) { TOK = ''; LS.del('tok'); j.err = 'pass'; } // 열쇠가 오래돼 끝남 — 암호 화면으로(새 기기 들이기가 필요할 수 있음)
+      const er = new Error(j.err === 'locked' ? '오늘 잘못된 암호가 너무 많이 들어와 새 기기는 내일 들어올 수 있어요. 이미 쓰던 가족 휴대폰은 그대로 돼요' : (j.msg || j.err)); er.code = j.err; throw er;
+    }
     return j.v;
   } finally { if (tm) clearTimeout(tm); }
+}
+/** 암호 묻기 창 — 시트와 따로 떠서 열려 있던 창을 덮지 않음. 맞은 암호는 3분만 기억(연달아 물지 않게, 휴대폰에는 저장 안 함) */
+let PASS_MEM = null;
+function askPass(why) {
+  if (PASS_MEM && Date.now() - PASS_MEM.at < 180000) return Promise.resolve(PASS_MEM.p);
+  return new Promise(res => {
+    const box = document.createElement('div'); box.className = 'pgate'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = '<form class="pgate-card"><b>' + ic('key') + ' 가족 암호를 한 번 더</b><span class="muted small">' + esc(why || '중요한 정보라 한 번 더 확인해요. 암호는 이 휴대폰에 남지 않아요.') + '</span><input class="in" type="password" autocomplete="current-password" placeholder="가족 암호" aria-label="가족 암호"><div class="sheet-acts"><button type="button" class="btn" data-x>닫기</button><button class="btn pri">확인</button></div></form>';
+    const done = v => { box.remove(); res(v); };
+    box.querySelector('[data-x]').onclick = () => done('');
+    box.addEventListener('click', e => { if (e.target === box) done(''); });
+    box.querySelector('form').onsubmit = e => { e.preventDefault(); e.stopPropagation(); const v = box.querySelector('input').value.trim(); if (!v) return; PASS_MEM = { p: v, at: Date.now() }; done(v); };
+    document.body.appendChild(box); setTimeout(() => box.querySelector('input').focus(), 30);
+  });
+}
+/** 이 휴대폰의 여행 자료를 모두 지움(나가기·기기 빼기) */
+let WIPED = false;
+function wipeDevice(msg) {
+  if (WIPED) return; WIPED = true;
+  PASS = ''; TOK = ''; ME = ''; PASS_MEM = null; PASSPORTS = null; Object.keys(REVEAL).forEach(k => delete REVEAL[k]);
+  try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {}
+  try { window.caches && caches.delete('haha-tiles-v1'); } catch (e) {} // 지도 조각(어디를 봤는지)도
+  TK_HAVE.clear(); D = empty(); Q = []; try { closeSheet(); } catch (e) {}
+  toast(msg || '이 기기에서 나갔어요'); setTimeout(() => location.replace(location.pathname), 1600);
 }
 let flying = false, timer = 0, status = 'ok', INFLIGHT = null, RENDER_LATER = false;
 function setStatus(s) { status = s; const el = $('#sync'); if (el) paintSync(el); }
@@ -335,7 +378,7 @@ function remove(c, id, label) {
 }
 function kick(ms) { clearTimeout(timer); timer = setTimeout(flush, ms == null ? 400 : ms); }
 async function flush() {
-  if (flying || !Q.length || !PASS) return;
+  if (flying || !Q.length || !IN()) return;
   flying = true; setStatus('wait');
   const ops = Q.slice(); INFLIGHT = new Set(ops);
   try {
@@ -384,12 +427,12 @@ function othersChanged(d) {
 }
 async function pull() {
   if (flying) { setTimeout(pull, 1500); return; }
-  try { adopt(await call('load')); synced(); setStatus(Q.length ? 'wait' : 'ok'); if (Q.length) kick(); setTimeout(tkSync, 300); }
+  try { adopt(await call('load')); synced(); setStatus(Q.length ? 'wait' : 'ok'); if (Q.length) kick(); setTimeout(tkSync, 300); setTimeout(secCheck, 4000); }
   catch (e) { if (e.code === 'pass') relock(); else setStatus('bad'); }
 }
 let POLL_AT = 0; // 앱으로 돌아올 때마다 묻되 5초 안에는 다시 묻지 않음(서버·전지 아끼기, 2026-11-27)
 async function poll(force) {
-  if (!PASS || document.hidden || flying) return;
+  if (!IN() || document.hidden || flying) return;
   if (!force && Date.now() - POLL_AT < 5000) return;
   POLL_AT = Date.now();
   if (Q.length) return kick(0);
@@ -398,7 +441,7 @@ async function poll(force) {
 setInterval(() => { if (ECO() && Date.now() - POLL_AT < 60000) return; poll(true); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 window.addEventListener('online', () => poll(true));
-function relock() { PASS = ''; LS.del('pass'); toast('가족 암호를 다시 넣어 주세요'); render(); }
+function relock() { PASS = ''; TOK = ''; LS.del('pass'); LS.del('tok'); toast('가족 암호를 다시 넣어 주세요'); render(); }
 
 /* ---------- 표지 그림 (코드로 그린 하늘·해·구름·도시) ---------- */
 function partOfDay() { const h = new Date().getHours(); return h >= 5 && h < 8 ? 'dawn' : h >= 8 && h < 16 ? 'day' : h >= 16 && h < 19 ? 'dusk' : 'night'; }
@@ -490,7 +533,7 @@ const WXI = c => c === 0 ? 'sunny' : c <= 2 ? 'partly' : c <= 48 ? 'cloudy' : c 
 const wxi = (c, sz) => '<img class="wxi" src="img/wx-' + WXI(c) + '.webp" alt="' + esc(WMO(c)[1]) + '" width="' + (sz || 32) + '" height="' + (sz || 32) + '">';
 const WMO = c => c === 0 ? ['☀️', '맑음'] : c <= 2 ? ['🌤️', '구름 조금'] : c === 3 ? ['☁️', '흐림'] : c <= 48 ? ['🌫️', '안개'] : c <= 57 ? ['🌦️', '이슬비'] : c <= 67 ? ['🌧️', '비'] : c <= 77 ? ['❄️', '눈'] : c <= 82 ? ['🌦️', '소나기'] : c <= 86 ? ['🌨️', '눈발'] : ['⛈️', '뇌우'];
 const INFO = {};
-let PASSPORTS = null;
+let PASSPORTS = null; const REVEAL = {}; // 여권: 서버는 번호·생년월일을 가려서 줌, 다 보려면 암호를 다시(1분 뒤 저절로 다시 가림)
 async function loadInfo(t) {
   const key = t.id;
   if (INFO[key] && Date.now() - INFO[key].at < 30 * 60 * 1000) return;
@@ -574,17 +617,19 @@ function wxAt(t, i) {
   if (h) { const j = h.time.indexOf(key); if (j >= 0 && h.weather_code[j] != null) return { c: h.weather_code[j], tc: Math.round(h.temperature_2m[j]), p: h.precipitation_probability ? h.precipitation_probability[j] : null }; }
   return null;
 }
-const tmWx = (t, i) => { if (i.done || i.skip) return ''; const w = wxAt(t, i); return w ? '<span class="tm-wx" title="' + esc(WMO(w.c)[1] + (w.p != null ? ' · 비 올 확률 ' + w.p + '%' : '')) + '">' + wxi(w.c, 18) + '<span class="num">' + w.tc + '°</span>' + (w.p != null && w.p >= 40 ? '<em class="num">💧' + w.p + '%</em>' : '') + '</span>' : ''; };
+const tmWx = (t, i) => { if (i.done || i.skip) return ''; const w = wxAt(t, i); return w ? '<span class="tm-wx" title="' + esc(WMO(w.c)[1] + (w.p != null ? ' · 비 올 확률 ' + w.p + '%' : '')) + '">' + wxi(w.c, 18) + '<span class="num">' + Number(w.tc) + '°</span>' + (w.p != null && w.p >= 40 ? '<em class="num">💧' + Number(w.p) + '%</em>' : '') + '</span>' : ''; };
 const countryOf = t => COUNTRY[t.country] || COUNTRY[((INFO[t.id] || {}).geo || {}).cc] || null;
 /* 국내여행 · 해외여행 — 나라가 한국이면 국내 (나라를 안 적었으면 지명으로 짐작) */
 const KR_RE = /제주|서귀포|서울|부산|인제|곡성|강릉|속초|양양|경주|전주|여수|순천|군산|대구|광주|대전|인천|강원|전남|전북|경남|경북|충남|충북|가평|남해|통영|거제|포항|안동|단양|태안|보령|울릉|섬진강/;
 const abroad = t => t.country ? t.country !== 'KR' : !KR_RE.test((t.place || '') + ' ' + (t.title || ''));
 /* 부부여행 — 임요한·장보정 두 사람만 간 여행 (가족 넷은 가족 여행) */
-const COUPLE = ['임요한', '장보정'];
-const couple = t => t.kind === 'couple' || (t.kind !== 'family' && t.kind !== 'culture' && (t.members || []).length === 2 && COUPLE.every(n => (t.members || []).includes(n)));
+/* 부부 = 가족 목록의 아빠·엄마 (이름은 코드에 적지 않고 기록에서 — 공개 저장소라서, 보안 점검 2026-11-30) */
+const roleName = r => ((D.meta.family || []).find(f => f.role === r) || {}).name || '';
+const COUPLE = () => ['아빠', '엄마'].map(roleName).filter(Boolean);
+const couple = t => t.kind === 'couple' || (t.kind !== 'family' && t.kind !== 'culture' && (t.members || []).length === 2 && COUPLE().every(n => (t.members || []).includes(n)));
 const kindOf = t => t.kind === 'culture' ? 'cu' : couple(t) ? 'cp' : abroad(t) ? 'out' : 'in';
 const KIND = { out: ['해외여행', 'it-plane', 'plane'], in: ['국내여행', 'it-rentcar', 'rentcar'], cp: ['부부여행', 'it-photo', 'photo'], cu: ['문화 체험', 'it-museum', 'museum'] }; // 갈래 그림은 있는 그림으로(없는 kind-*.webp를 늘 찾던 것, 2026-11-27)
-const kindImg = (k, cls) => '<img class="' + (cls || 'kind-art') + '" src="img/' + KIND[k][1] + '.webp" alt="" onerror="this.onerror=null;this.src=\'img/it-' + KIND[k][2] + '.webp\'">';
+const kindImg = (k, cls) => '<img class="' + (cls || 'kind-art') + '" src="img/' + KIND[k][1] + '.webp" alt="" data-fb="img/it-' + KIND[k][2] + '.webp">';
 const CITY_IMG = [[/오사카|osaka/i, 'osaka'], [/교토|kyoto/i, 'kyoto'], [/도쿄|tokyo/i, 'tokyo'], [/후쿠오카/, 'fukuoka'], [/제주|서귀포/, 'jeju'], [/인제|자작나무/, 'inje'], [/곡성|섬진강/, 'gokseong'], [/타이베이|대만|타이완|taipei/i, 'taipei'], [/파리|paris/i, 'paris'], [/프라하|prague/i, 'prague'], [/스위스|체르마트|알프스/i, 'swiss'], [/남프랑스|니스|마르세유|아비뇽/i, 'provence']];
 const COVER_PARTS = { osaka: ['dawn', 'day', 'dusk', 'night'], kyoto: ['dawn', 'dusk'] }; // img/cover-<도시>[-<때>].webp 가 실제로 있는 것
 function coverImg(t) {
@@ -593,7 +638,7 @@ function coverImg(t) {
   if (!hit) return '';
   const k = hit[1], parts = COVER_PARTS[k]; if (!parts) return ''; // 그림이 있는 도시만(없는 파일을 두 번씩 찾던 것, 2026-11-27)
   const pd = partOfDay(), f = parts.includes(pd) ? 'cover-' + k + '-' + pd : 'cover-' + k;
-  return '<img class="cover" src="img/' + f + '.webp" alt="" onerror="this.remove()">';
+  return '<img class="cover" src="img/' + f + '.webp" alt="" data-fb="-">';
 }
 /** 몇 년 전 오늘 — 지난 여행 가운데 오늘과 같은 달·날 */
 function agoCard(cur) {
@@ -604,7 +649,7 @@ function agoCard(cur) {
   if (!hits.length) return '';
   const [t, d] = hits[0], n = +t0.slice(0, 4) - +d.slice(0, 4);
   const its = live('items', t.id).filter(i => i.date === d && (/관광|쇼핑|간식/.test(i.cat || '') || /—/.test(i.title || ''))).sort(byTime).map(i => String(i.title).split(/\s*[·(/]\s*/)[0]).filter(Boolean).slice(0, 4);
-  return '<div class="sec"><button class="ago" data-act="open-trip" data-v="' + esc(t.id) + '"><img class="ago-art" src="img/family.webp" alt="" onerror="this.onerror=null;this.src=\'img/it-photo.webp\'">' +
+  return '<div class="sec"><button class="ago" data-act="open-trip" data-v="' + esc(t.id) + '"><img class="ago-art" src="img/family.webp" alt="" data-fb="img/it-photo.webp">' +
     '<span class="ago-b"><small><b class="num">' + n + '년 전</b> 오늘, 우리는</small><b>' + esc(t.title) + '</b><span>' + esc(its.length ? its.join(' · ') : t.place || '') + '</span></span>' + (hits.length > 1 ? '<span class="pill">+' + (hits.length - 1) + '</span>' : '') + '</button></div>';
 }
 /** 지난 여행 카드 (연표) */
@@ -719,15 +764,19 @@ document.addEventListener('pointerout', e => {
    → 스크롤하다 멈추면 저절로 펼치던 것을 걷음(맨 아래 카드는 화면 38% 높이까지 올라오지 못해 안 열리고, 읽던 카드가 움직일 때 접혀 화면이 튀었음).
    펼치는 길: ① PC 마우스를 올리면 0.25초 뒤(떠나면 다시 접힘) ② 누르면 펼친 채로(한 번 더 누르면 자세히) ③ 지금·90분 안 일정은 처음부터 펼침 */
 function tlWatch() { document.querySelectorAll('.tl-card.fold .tl-x, .sfc.fold .tl-x').forEach(x => { x.style.maxHeight = TL_FOLD_H + 'px'; }); }
+/* 그림이 없을 때 대신 그림(data-fb, "-"면 지움) — 안전 규칙(CSP) 때문에 onerror 글자를 쓰지 않음(보안 점검 2026-11-30) */
+document.addEventListener('error', e => { const t = e.target; if (!t || t.tagName !== 'IMG' || t.dataset.fb == null) return; const f = t.dataset.fb; delete t.dataset.fb; if (f === '-') t.remove(); else t.src = f; }, true);
+document.addEventListener('click', e => { if (e.target && e.target.id === 'rerender') { location.hash = '#/'; location.reload(); } });
+document.querySelectorAll('link[media="print"][data-late]').forEach(l => { l.media = 'all'; }); // 글꼴 늦게 붙이기(index.html의 onload 대신)
 function render() {
   try { render_(); fixOrphans($('#app')); tlWatch(); } catch (e) {
     console.error(e);
-    const app = $('#app'); if (app) app.innerHTML = '<div class="wrap"><div class="card" style="margin-top:40px"><b>화면을 그리다 문제가 생겼어요</b><div class="muted" style="margin:6px 0 12px">기록은 안전해요. 아래를 눌러 다시 열어 주세요.</div><button class="btn pri" onclick="location.hash=\'#/\';location.reload()">처음 화면으로 다시 열기</button></div></div>';
+    const app = $('#app'); if (app) app.innerHTML = '<div class="wrap"><div class="card" style="margin-top:40px"><b>화면을 그리다 문제가 생겼어요</b><div class="muted" style="margin:6px 0 12px">기록은 안전해요. 아래를 눌러 다시 열어 주세요.</div><button class="btn pri" id="rerender">처음 화면으로 다시 열기</button></div></div>';
   }
 }
 function render_() {
   const app = $('#app');
-  if (!PASS) { app.innerHTML = lockView(); return; }
+  if (!IN()) { app.innerHTML = lockView(); return; }
   if (!ME || !fam(ME)) { app.innerHTML = whoView(); return; }
   const r = route();
   const t = r.view === 'trip' ? D.trips[r.trip] : null;
@@ -860,7 +909,7 @@ function mapPins(tid) {
 let GEO_BUSY = false;
 async function geoFill(pins) {
   const need = pins.filter(p => p.r.geoq !== p.q);
-  if (GEO_BUSY || !need.length || !navigator.onLine || !PASS) return;
+  if (GEO_BUSY || !need.length || !navigator.onLine || !IN()) return;
   GEO_BUSY = true;
   try {
     for (let k = 0; k < need.length; k += 30) {
@@ -1058,7 +1107,7 @@ function sideNav(t, tab) {
     '<nav class="snav-main">' + MAIN.map(([k, n, i]) => b(k, n, i)).join('') + '</nav><div class="snav-h">바로 가기</div><nav class="snav-more">' + MORE.map(([k, n, i]) => b(k, n, i)).join('') + '</nav></aside>';
 }
 let WIDE_NOW = null;
-matchMedia('(min-width:1100px)').addEventListener('change', () => { if (PASS && ME) render(); });
+matchMedia('(min-width:1100px)').addEventListener('change', () => { if (IN() && ME) render(); });
 const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') || (a.ts - b.ts);
 /** 일정 1인 비용 = 그 일정 값 + 「여기까지 가는 길」 차비(교통 일정은 값이 곧 차비라 더하지 않음) — 2026-11-26 차비가 예산에서 빠지던 것 */
 const itemCost = i => i.skip ? 0 : (Number(i.cost) || 0) + (i.cat !== '이동' && i.go && Number(i.go.fare) > 0 ? Number(i.go.fare) : 0);
@@ -1564,7 +1613,7 @@ async function scanSave(el) {
     const cc = COUNTRY[d.country] ? d.country : (d.country || 'KR'), cur = d.cur || (COUNTRY[cc] || {}).cur || 'KRW';
     const best = [...S.pick][0] != null ? S.imgs[[...S.pick][0]] : null;
     t = put('trips', { id: uid('t'), title, place: el.querySelector('#sc-place').value.trim(), start, end, members, country: cc, cur, rate: (LS.get('fx.' + cur, {}) || {}).rate || RATE_GUESS[cur] || 100,
-      kind: members.length === 2 && members.every(m => COUPLE.includes(m)) ? 'couple' : '', story, memo: '사진 ' + S.imgs.length + '장으로 정리 (' + ({ claude: '클로드', gemini: '제미나이', local: '날짜·위치' }[d.via] || '') + ')', cover: best ? await coverOf(best.thumb) : '' }, true);
+      kind: members.length === 2 && members.every(m => COUPLE().includes(m)) ? 'couple' : '', story, memo: '사진 ' + S.imgs.length + '장으로 정리 (' + ({ claude: '클로드', gemini: '제미나이', local: '날짜·위치' }[d.via] || '') + ')', cover: best ? await coverOf(best.thumb) : '' }, true);
   } else if (story && !t.story) put('trips', Object.assign({}, t, { story }), true);
   const past = t.end < today();
   keep('items').forEach(x => put('items', { id: uid('i'), trip: t.id, date: x.date || t.start, time: x.time || '', title: x.title, cat: CATS.includes(x.cat) ? x.cat : '관광', place: x.place || '', memo: x.memo || '', cost: 0, done: past || (x.date || '') <= today() }, true));
@@ -1759,7 +1808,7 @@ const payinsOf = t => (t.payins || []).filter(p => p && !p.del);
 function payUnion(a, b) { const m = {}, order = []; [].concat(a || [], b || []).forEach(p => { if (!p || !p.id) return; if (!(p.id in m)) order.push(p.id); if (!m[p.id] || (Number(p.ts) || 0) >= (Number(m[p.id].ts) || 0)) m[p.id] = p; }); return order.map(k => m[k]); }
 /** 어른(부부와 함께 「나머지」를 내는 쪽) — 부부 + 가족 목록의 관계가 할머니·할아버지·부모님 등인 사람(대가족 여행에서 조부모가 「자녀 몫」으로 잡히던 것, 2026-11-29) */
 const ADULT_RE = /할머니|할아버지|할매|할배|외할|어머니|아버지|어머님|아버님|장인|장모|시어머니|시아버지|부모|이모|삼촌|고모|외삼촌|큰아빠|큰엄마|작은아빠|작은엄마/;
-const isAdult = m => COUPLE.includes(m) || ADULT_RE.test(((fam(m) || {}).role) || '');
+const isAdult = m => COUPLE().includes(m) || ADULT_RE.test(((fam(m) || {}).role) || '');
 const kidsOf = t => (t.members || []).filter(m => !isAdult(m));
 /** 대신 내 준 개인 지출 — 「개인」인데 몫 주인(s.for)이 낸 사람과 다름 */
 const forOther = s => s.share === '개인' && s.for && s.for !== s.payer;
@@ -1843,9 +1892,9 @@ function moneyTab(t) {
   const paid = {}; mem.forEach(m => paid[m] = 0); let unknown = 0;
   sp.forEach(s => { const w = spWon(t, s); if (s.payer && s.payer in paid) paid[s.payer] += w; else unknown += w; });
   // 부부(임요한·장보정)는 함께 내니 한 줄로 묶음(팀장님 2026-11-26)
-  const cp = mem.filter(m => COUPLE.includes(m));
+  const cp = mem.filter(m => COUPLE().includes(m));
   const groups = (cp.length > 1 ? [{ key: 'couple', name: '부부', sub: cp.join(' · '), amt: cp.reduce((q, m) => q + paid[m], 0), avs: cp.map(m => av(m, 30)).join(''), col: 'var(--coral)' }] : [])
-    .concat(mem.filter(m => cp.length < 2 || !COUPLE.includes(m)).map(m => ({ key: m, name: m, sub: '', amt: paid[m], avs: av(m, 34), col: AVC[famIdx(m) % AVC.length] })));
+    .concat(mem.filter(m => cp.length < 2 || !COUPLE().includes(m)).map(m => ({ key: m, name: m, sub: '', amt: paid[m], avs: av(m, 34), col: AVC[famIdx(m) % AVC.length] })));
   const maxP = Math.max(1, ...groups.map(g => g.amt), unknown);
   h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('users', 'var(--sky)', 1) + '누가 냈나</h3><span class="muted small">합계 ' + manWon(spent) + '</span></div><div class="card">' +
     groups.map(g => '<div class="payrow' + (g.key === 'couple' ? ' couple' : '') + '"><span class="pr-avs">' + g.avs + '</span><div class="pr-body"><div class="between"><b>' + esc(g.name) + (g.sub ? ' <small class="muted">' + esc(g.sub) + '</small>' : '') + '</b><b class="num">' + manWon(g.amt) + '</b></div><div class="bar" style="--cc:' + g.col + '"><i style="width:' + Math.round(g.amt / maxP * 100) + '%"></i></div></div></div>').join('') +
@@ -1942,8 +1991,8 @@ async function tkGet(id) { try { const db = await TKDB(); return await new Promi
 async function tkPut(id, v) { try { const db = await TKDB(); await new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(v, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); TK_HAVE.add(id); return true; } catch (e) { return false; } }
 const tkNm = n => String(n || '');
 /** 지갑은 개인용 — 임요한만 가족 모두의 표를 봄(팀장님 2026-11-26), 다른 사람은 자기 표만 */
-const TK_ADMIN = '임요한';
-const tkAll = () => ME === TK_ADMIN || (t => !!t && COUPLE.includes(ME) && !(t.members || []).includes(TK_ADMIN))(curTrip()); // 아빠가 안 가는 여행이면 엄마가 가족 표를 챙김(시뮬레이션 2026-11-29)
+const TK_ADMIN = () => roleName('아빠') || '\u0000'; // 지갑 전체를 보는 사람 = 아빠
+const tkAll = () => ME === TK_ADMIN() || (t => !!t && COUPLE().includes(ME) && !(t.members || []).includes(TK_ADMIN()))(curTrip()); // 아빠가 안 가는 여행이면 엄마가 가족 표를 챙김(시뮬레이션 2026-11-29)
 const TK_HAVE = new Set(), TK_CHECKED = new Set();
 const tkWarnFull = () => { if (!tkWarnFull.done) { tkWarnFull.done = true; toast('휴대폰 저장 공간이 모자라 티켓 사진을 다 못 담았어요. 사진 몇 장을 지우고 다시 열어 주세요'); } };
 const tkReady = q => !!(q && (q.data || TK_HAVE.has(q.file))); // 코드 값이 있거나 원본이 이 휴대폰에 있으면 인터넷 없이 열림
@@ -2040,7 +2089,7 @@ function tkPassHtml(e, codeHtml, mini) {
 /** 이 휴대폰에만 있는 티켓(local-)을 드라이브에 올리고 이름을 바꿈 — 실패하면 다음에 다시 */
 let TK_UP = false;
 async function tkUploadLocal() {
-  if (TK_UP || !PASS || navigator.onLine === false || !D || !D.bookings) return; TK_UP = true;
+  if (TK_UP || !IN() || navigator.onLine === false || !D || !D.bookings) return; TK_UP = true;
   try {
     for (const b of Object.values(D.bookings)) for (const q of tkList(b)) {
       if (!tkLocal(q.file)) continue;
@@ -2067,7 +2116,7 @@ async function tkSync() {
       for (const q of tkList(b)) {
         if (TK_HAVE.has(q.file)) continue;
         TK_CHECKED.add(q.file);
-        if (tkLocal(q.file) || !PASS || navigator.onLine === false) continue;
+        if (tkLocal(q.file) || !IN() || navigator.onLine === false) continue;
         try { const r = await call('ticketImg', q.file); const u = r && r.b64 ? 'data:' + (/^image\//.test(r.mime || '') ? r.mime : 'image/jpeg') + ';base64,' + r.b64 : ''; if (tkImgOk(u) && !(await tkPut(q.file, u))) tkWarnFull(); } catch (e) {}
       }
     }
@@ -2077,10 +2126,21 @@ async function tkSync() {
   if (TK_HAVE.size + TK_CHECKED.size !== before && !TKV && $('#sheet').hidden) { const tab = route().tab; if (tab === 'pass' || tab === 'wallet' || tab === 'today' || tab === 'plan') render(); }
 }
 setTimeout(tkSync, 1500);
+/** 지우거나 끝난 지 7일 넘은 표의 사진은 이 휴대폰에서 지움(데이터 점검 2026-11-30) — 아직 못 올린 사진(local-·up:)은 그대로 */
+async function tkPrune() {
+  if (!D || !Number(D.rev) || !Object.keys(D.bookings || {}).length) return;
+  const keep = new Set(), cut = ymd(new Date(Date.now() - 7 * 864e5));
+  Object.values(D.bookings).forEach(b => { if (!b || b.del) return; const end = String(b.end || b.date || '9').slice(0, 10); if (end < cut) return; tkList(b).forEach(q => keep.add(q.file)); });
+  try { const db = await TKDB(); const ks = await new Promise(res => { const q = db.transaction('img').objectStore('img').getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
+    const drop = ks.filter(k => !keep.has(k) && !/^(up:|local-)/.test(String(k))); if (!drop.length) return;
+    await new Promise(res => { const tx = db.transaction('img', 'readwrite'); drop.forEach(k => { tx.objectStore('img').delete(k); TK_HAVE.delete(k); }); tx.oncomplete = res; tx.onerror = res; });
+  } catch (e) {}
+}
+setTimeout(tkPrune, 20000);
 // 휴대폰이 앱 저장 칸을 함부로 지우지 않게(아이폰 7일 규칙 등) — 여행 앱 전문가 검토
-setTimeout(() => { try { if (PASS && navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => LS.set('persisted', !!ok)).catch(() => {}); } catch (e) {} }, 3000);
+setTimeout(() => { try { if (IN() && navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => LS.set('persisted', !!ok)).catch(() => {}); } catch (e) {} }, 3000);
 // 「지금·다음」이 낡지 않게 오늘 화면은 1분마다 다시 그림(쓰는 중·창이 열렸을 땐 쉼)
-setInterval(() => { try { if (ECO() || !PASS || !ME || document.hidden || TKV || !$('#sheet').hidden || typing()) return; const r = route(); if (r.view === 'trip' && (r.tab || 'today') === 'today') render(); } catch (e) {} }, 60000);
+setInterval(() => { try { if (ECO() || !IN() || !ME || document.hidden || TKV || !$('#sheet').hidden || typing()) return; const r = route(); if (r.view === 'trip' && (r.tab || 'today') === 'today') render(); } catch (e) {} }, 60000);
 window.addEventListener('online', () => setTimeout(tkSync, 800));
 /** 이 여행의 표 — 사람 한 명(who) 또는 모두. 없어야 할 칸(tkNeed)은 miss로 */
 function tkEntries(t, who) {
@@ -2248,7 +2308,7 @@ async function tkPaint() {
   el.querySelector('.tkv-o').classList.toggle('on', TKV.orig);
   const stage = el.querySelector('.tkv-stage'); stage.classList.remove('zoom');
   let src = await tkGet(q.file);
-  if (!src && !q.data && !tkLocal(q.file) && PASS && navigator.onLine !== false) {
+  if (!src && !q.data && !tkLocal(q.file) && IN() && navigator.onLine !== false) {
     stage.innerHTML = '<div class="tkv-miss">티켓을 받는 중…</div>';
     try { const r = await call('ticketImg', q.file); if (r && r.b64) { src = 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.b64; tkPut(q.file, src); } } catch (er) {}
   }
@@ -2855,6 +2915,11 @@ function weatherPage(t) {
 }
 
 /* ---------- 여권 (드라이브 「여권」 폴더에만) ---------- */
+async function ppReveal(id) {
+  if (REVEAL[id]) return REVEAL[id];
+  try { const r = await callP('passReveal', id); REVEAL[id] = r; clearTimeout(ppReveal.t); ppReveal.t = setTimeout(() => { Object.keys(REVEAL).forEach(k => delete REVEAL[k]); if (UI.reveal) { UI.reveal = null; if (route().tab === 'passport') render(); } }, 60000); return r; }
+  catch (e) { if (e.code !== 'cancel') toast(e.message); return null; }
+}
 async function loadPassports() { try { PASSPORTS = await call('passList'); } catch (e) { PASSPORTS = PASSPORTS || []; toast('여권 정보를 불러오지 못했어요'); } render(); }
 const mask = s => String(s || '').replace(/^(.{4}).*$/, (m, a) => a + '•'.repeat(Math.max(0, s.length - 4)));
 const MONS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -2866,7 +2931,7 @@ function passportPage(t) {
   const have = mem.filter(n => PASSPORTS.some(x => x.member === n));
   const soon = PASSPORTS.filter(p => mem.includes(p.member) && p.expiry).sort((a, b) => a.expiry.localeCompare(b.expiry))[0];
   let h = '<div class="tabhead th-pass"><div><small>' + esc(t.title) + '</small><b>가족 여권</b><span>' + have.length + ' / ' + mem.length + '명 등록' + (soon ? ' · 가장 빠른 만료 ' + esc(soon.expiry) + ' (' + esc(soon.member) + ')' : '') + '</span></div><img class="th-art" src="img/pass-cover.webp" alt=""></div>';
-  h += '<div class="muted small" style="margin:0 2px 12px">여권 정보는 가족 공용 기록에 넣지 않고 4gospel 드라이브 「하하가족여행/여권」에만 보관돼요. 번호·생년월일은 눌러야 보여요.</div><div class="stack">';
+  h += '<div class="muted small" style="margin:0 2px 12px">여권 정보는 가족 공용 기록에 넣지 않고 4gospel 드라이브 「하하가족여행/여권」에만 보관돼요. 번호·생년월일은 가려서 오고, 누른 뒤 가족 암호를 넣어야 1분 동안 보여요.</div><div class="stack">';
   mem.forEach(n => {
     const p = PASSPORTS.find(x => x.member === n);
     if (!p) { h += '<button class="alert" style="--cc:var(--sun)" data-act="pass-add" data-v="' + esc(n) + '">' + av(n, 44) + '<span><b>' + esc(n) + ' 여권 넣기</b><span>여권 사진을 고르면 번호·영문 이름·날짜를 저절로 읽어요</span></span></button>'; return; }
@@ -2874,17 +2939,17 @@ function passportPage(t) {
     const left = p.expiry ? dayDiff(t.end, p.expiry) : null;
     const st = left == null ? '' : left < 0 ? 'bad' : left < 183 ? 'warn' : 'ok';
     const f = faceOf(n);
-    const num = open ? (p.number || '') : mask(p.number);
+    const pf = (open && REVEAL[p.id]) || p, num = open ? (pf.number || '') : mask(p.number);
     const mrz1 = ('P' + (p.type || 'M') + 'KOR' + String(p.surname || '').replace(/\s/g, '<') + '<<' + String(p.given || '').replace(/\s/g, '<') + '<'.repeat(44)).slice(0, 44);
     h += '<div class="ppcard"><div class="pp-top"><span>여권 <i>PASSPORT</i></span><span>대한민국 <i>REPUBLIC OF KOREA</i></span><span class="pp-chip"></span></div>' +
-      '<div class="pp-body"><div class="pp-photo">' + (f ? '<img src="img/face-' + f + '-pp.webp" alt="" onerror="this.onerror=null;this.src=\'img/face-' + f + '.webp\'">' : av(n, 80)) + '</div><div class="pp-f">' +
+      '<div class="pp-body"><div class="pp-photo">' + (f ? '<img src="img/face-' + f + '-pp.webp" alt="" data-fb="img/face-' + f + '.webp">' : av(n, 80)) + '</div><div class="pp-f">' +
       '<div class="pp-row"><div><small>여권번호 / No.</small><button class="pp-v mono" data-act="pass-reveal" data-v="' + esc(p.id) + '">' + esc(num) + '</button></div></div>' +
       '<div><small>성 / Surname</small><b class="pp-v">' + esc(p.surname || '—') + '</b></div>' +
       '<div><small>이름 / Given names</small><b class="pp-v">' + esc(p.given || '—') + '</b></div>' +
       '<div><small>한글 성명</small><b class="pp-v">' + esc(p.nameKo || n) + '</b></div>' +
-      '<div class="pp-row"><div><small>생년월일 / Birth</small><b class="pp-v">' + esc(open ? ppDate(p.birth) : (p.birth ? '•• ••/••• ' + p.birth.slice(0, 4) : '—')) + '</b></div><div><small>성별 / Sex</small><b class="pp-v">' + esc(p.sex || '—') + '</b></div></div>' +
+      '<div class="pp-row"><div><small>생년월일 / Birth</small><b class="pp-v">' + esc(open ? ppDate(pf.birth) : (p.birth ? '•• ••/••• ' + p.birth.slice(0, 4) : '—')) + '</b></div><div><small>성별 / Sex</small><b class="pp-v">' + esc(p.sex || '—') + '</b></div></div>' +
       '<div class="pp-row"><div><small>발급일 / Issue</small><b class="pp-v">' + esc(ppDate(p.issue) || '—') + '</b></div><div><small>만료일 / Expiry</small><b class="pp-v pp-exp ' + st + '">' + esc(ppDate(p.expiry) || '—') + '</b></div></div>' +
-      '</div></div><div class="pp-mrz mono">' + esc(mrz1) + '<br>' + esc((open ? (p.number || '') : mask(p.number)).padEnd(9, '<') + '<KOR' + '<'.repeat(31)) + '</div>' +
+      '</div></div><div class="pp-mrz mono">' + esc(mrz1) + '<br>' + esc((open ? (pf.number || '') : mask(p.number)).padEnd(9, '<') + '<KOR' + '<'.repeat(31)) + '</div>' +
       '<div class="pp-foot"><span class="pill ' + (st === 'ok' ? '' : 'hot') + '">' + (left == null ? '만료일을 넣어 주세요' : st === 'bad' ? '⚠️ 여행 전에 만료돼요' : st === 'warn' ? '⚠️ 여행 뒤 6개월 안에 만료' : '✓ 만료까지 ' + leftText(today(), p.expiry)) + '</span>' +
       '<span class="flex">' + (safeUrl(p.photoUrl) ? '<a class="btn" href="' + esc(p.photoUrl) + '" target="_blank" rel="noopener">' + ic('link') + '사진</a>' : '') + '<button class="btn" data-act="pass-edit2" data-v="' + esc(p.id) + '">' + ic('pen') + '고치기</button></span></div></div>';
   });
@@ -2900,7 +2965,7 @@ function passForm(rec, ph, read) {
     closeSheet(); toast('여권 정보를 저장하는 중…');
     try {
       if (ph && ph.upload) { const r = await ph.upload; if (r && r.url) { out.photoUrl = r.url; out.photoId = r.id; } }
-      PASSPORTS = await call('passSave', out); toast('여권 정보를 드라이브에 저장했어요'); render();
+      PASSPORTS = await call('passSave', out); if (out.id) REVEAL[out.id] = out; toast('여권 정보를 드라이브에 저장했어요'); render();
     } catch (e) { toast('저장하지 못했어요: ' + e.message); }
   }, rec.id ? async () => { closeSheet(); try { PASSPORTS = await call('passDel', rec.id); render(); toast('여권 정보를 지웠어요'); } catch (e) { toast(e.message); } } : null, { photo: ph, read: read || [] });
 }
@@ -3152,7 +3217,7 @@ function attachUpload(c, id, upload, ph) {
 }
 let UP_BUSY = false;
 async function photoRetry() {
-  const q = LS.get('upq', []); if (UP_BUSY || !q.length || !navigator.onLine || !PASS) return;
+  const q = LS.get('upq', []); if (UP_BUSY || !q.length || !navigator.onLine || !IN()) return;
   UP_BUSY = true;
   try {
     for (const key of q.slice()) {
@@ -3414,8 +3479,10 @@ document.addEventListener('click', e => {
     solid: () => { const on = !LS.get('solid', false); LS.set('solid', on); ecoApply(); closeSheet(); toast(on ? '유리 효과를 끄고 선명하게 했어요' : '유리 효과를 다시 켰어요'); },
     big: () => { const H = document.documentElement, lv = !H.classList.contains('big') ? 1 : !H.classList.contains('bigx') ? 2 : 0; H.classList.toggle('big', lv > 0); H.classList.toggle('bigx', lv === 2); LS.set('big', lv > 0); LS.set('bigx', lv === 2); closeSheet(); render(); toast(['글씨를 보통으로 했어요', '글씨를 크게 했어요', '글씨를 아주 크게 했어요'][lv]); },
     pull: () => { closeSheet(); pull().then(() => toast('새로 받았어요')); },
-    logout: () => { if (!el.dataset.armed) { el.dataset.armed = '1'; el.querySelector('span').firstChild.textContent = '한 번 더 누르면 이 기기에서 나가요'; return; } PASS = ''; ME = ''; try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {} try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {} TK_HAVE.clear(); D = empty(); Q = []; closeSheet(); render(); }, // 이 기기에서 나가면 티켓 사진까지 지움(보안 전문가)
-    'fam-edit': () => famEdit(), 'pass-edit': () => passEdit(), 'notion-edit': () => notionEdit(), 'ai-edit': () => aiEdit(),
+    logout: () => { if (!el.dataset.armed) { el.dataset.armed = '1'; el.querySelector('span').firstChild.textContent = Q.length ? '아직 못 보낸 고침 ' + Q.length + '개가 사라져요 — 한 번 더 누르면 나가요' : '한 번 더 누르면 이 기기에서 나가요'; return; }
+      const go2 = () => wipeDevice('이 기기에서 나갔어요. 다시 쓰려면 가족 휴대폰에서 「새 기기 들이기」를 열고 암호를 넣어 주세요');
+      if (TOK && navigator.onLine !== false) Promise.race([call('devDrop', 'me'), new Promise(r => setTimeout(r, 4000))]).catch(() => {}).then(go2); else go2(); }, // 이 기기에서 나가면 티켓 사진까지 지움(보안 전문가)
+    'fam-edit': () => famEdit(), 'pass-edit': () => passEdit(), 'dev-edit': () => devEdit(), 'notion-edit': () => notionEdit(), 'ai-edit': () => aiEdit(),
     'notion-setup': async () => { el.textContent = '만드는 중…'; try { await call('notionSetup'); toast('노션에 「하하가족여행」 정리함을 만들었어요'); closeSheet(); } catch (er) { toast(er.message); el.textContent = '정리함 만들기'; } },
     'drive-open': async () => { try { const u = await call('folderUrl'); linkSheet('구글 드라이브 「하하가족여행」', u); } catch (er) { toast('폴더를 못 찾았어요: ' + er.message); } },
     install: () => openSheet('<h2>휴대폰 홈 화면에 앱처럼 두기</h2><div class="stack"><div class="card"><b>아이폰 (사파리)</b><div class="muted">아래 공유 단추 → 「홈 화면에 추가」</div></div><div class="card"><b>갤럭시 (크롬·삼성 인터넷)</b><div class="muted">오른쪽 위 ⋮ 또는 ≡ → 「홈 화면에 추가」 또는 「앱 설치」</div></div></div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>'),
@@ -3453,8 +3520,8 @@ document.addEventListener('click', e => {
     'tip-new': () => editRec('rec', t, { kind: '팁' }),
     wday: () => { UI.wday = v; render(); },
     'pass-add': () => passFlow(v),
-    'pass-reveal': () => { UI.reveal = UI.reveal === v ? null : v; render(); },
-    'pass-edit2': () => { const p = (PASSPORTS || []).find(x => x.id === v); if (p) passForm(p, null, []); },
+    'pass-reveal': () => { if (UI.reveal === v) { UI.reveal = null; delete REVEAL[v]; return render(); } ppReveal(v).then(r => { if (!r) return; UI.reveal = v; render(); }); },
+    'pass-edit2': () => ppReveal(v).then(r => { if (r) passForm(r, null, []); }),
     'news-ok': () => { LS.set('newsSeen', NEWS[0].v); closeSheet(); },
     news: () => newsOpen(true),
     'budget-edit': () => budgetEdit(t),
@@ -3483,8 +3550,8 @@ document.addEventListener('submit', async e => {
     if (!p) return;
     msg.textContent = '확인 중… 처음엔 자료를 받느라 10초쯤 걸릴 수 있어요';
     PASS = p; LOGGING = true;
-    try { const d = await call('load'); LS.set('pass', p); LOGGING = false; adopt(d, true); othersChanged(D); startRoute(); render(); setTimeout(offlineAuto, 5000); }
-    catch (er) { PASS = ''; LOGGING = false; msg.textContent = er.code === 'pass' ? '암호가 맞지 않아요' : (er.code === 'not_setup' || er.code === 'net') ? '서버 준비가 아직 안 됐어요' : '연결이 안 돼요. 인터넷을 확인해 주세요'; }
+    try { const d = await call('load'); if (TOK) PASS = ''; LOGGING = false; WIPED = false; adopt(d, true); othersChanged(D); startRoute(); render(); setTimeout(offlineAuto, 5000); }
+    catch (er) { PASS = ''; LOGGING = false; msg.textContent = er.code === 'pass' ? '암호가 맞지 않아요' : er.code === 'enroll' || er.code === 'locked' ? er.message : (er.code === 'not_setup' || er.code === 'net') ? '서버 준비가 아직 안 됐어요' : '연결이 안 돼요. 인터넷을 확인해 주세요'; }
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
@@ -3568,7 +3635,7 @@ async function offlineOpen() {
 /** 저절로 오프라인 준비 (팀장님 2026-11-27 「강제로」 — 가족 모두 무제한 요금제): 인터넷이 되면 빠진 파일만 조용히 받아 둠 */
 let OF_BUSY = false, OF_DONE = false;
 async function offlineAuto() {
-  if (OF_BUSY || OF_DONE || !PASS || !window.caches || navigator.onLine === false) return;
+  if (OF_BUSY || OF_DONE || !IN() || !window.caches || navigator.onLine === false) return;
   OF_BUSY = true;
   try {
     const st = await offlineStatus(); if (!st.list || !st.list.length) return;
@@ -3774,7 +3841,8 @@ function settings() {
     '<button data-act="kk-edit">' + ib('car', '#C9A400', 1) + '<span>카카오내비 연결<small>' + ((D.meta || {}).kakaoKey ? '연결됨 — 국내 일정의 「카카오내비」가 앱으로 바로 안내해요' : '열쇠를 넣으면 「카카오내비」 단추가 앱으로 바로 안내해요 (없으면 카카오맵)') + '</small></span></button>' +
     '<button data-act="who-again">' + ib('users', 'var(--sky)', 1) + '<span>다른 사람으로 바꾸기</span></button>' +
     '<button data-act="fam-edit">' + ib('users', 'var(--mint)', 1) + '<span>가족 목록<small>' + esc(D.meta.family.map(f => f.name).join(', ')) + '</small></span></button>' +
-    '<button data-act="pass-edit">' + ib('key', 'var(--sun)', 1) + '<span>가족 암호 바꾸기<small>바꾸면 다른 가족도 새 암호를 넣어야 해요</small></span></button>' +
+    '<button data-act="dev-edit">' + ib('phone', 'var(--sky)', 1) + '<span>들어온 기기 · 새 기기 들이기<small>잃어버린 휴대폰은 여기서 빼요 · 새 휴대폰은 여기서 들여요</small></span></button>' +
+    '<button data-act="pass-edit">' + ib('key', 'var(--sun)', 1) + '<span>가족 암호 바꾸기<small>새 휴대폰이 처음 들어올 때만 써요</small></span></button>' +
     '<button data-act="drive-open">' + ib('folder', 'var(--sun)', 1) + '<span>구글 드라이브 폴더<small>4gospel 「하하가족여행」 — 원본·사진·기록 문서·백업 (저절로 저장)</small></span></button>' +
     '<button data-act="notion-edit">' + ib('notion', 'var(--ink)', 1) + '<span>노션 연결<small>「하하가족여행」 정리함으로 보내기</small></span></button>' +
 
@@ -3785,7 +3853,7 @@ function settings() {
     '<button data-act="install">' + ib('phone', 'var(--sky)', 1) + '<span>홈 화면에 앱처럼 두기</span></button>' +
     '<button data-act="copy-link">' + ib('link', 'var(--mint)', 1) + '<span>앱 주소 복사<small>가족에게 보내 주세요 (암호는 따로)</small></span></button>' +
     '<button data-act="pull">' + ib('sync', 'var(--sky)', 1) + '<span>지금 새로 받기<small>앱 v' + APP_V + ' · 기록 판 ' + D.rev + (Q.length ? ' · 못 보낸 고침 ' + Q.length + '개' : '') + '</small></span></button>' +
-    '<button data-act="logout" style="color:var(--warn)">' + ib('out', 'var(--warn)', 1) + '<span>이 기기에서 나가기<small>이 휴대폰의 사본과 암호를 지워요</small></span></button>' +
+    '<button data-act="logout" style="color:var(--warn)">' + ib('out', 'var(--warn)', 1) + '<span>이 기기에서 나가기<small>이 휴대폰의 여행 자료·티켓 사진·기기 열쇠를 지워요</small></span></button>' +
     '</div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>');
 }
 /** 카카오내비 열쇠(카카오 개발자 앱의 JavaScript 키 — 웹 페이지에 쓰는 공개용 키라 기록 파일에 둠, 도메인으로 막혀 있음) */
@@ -3809,11 +3877,47 @@ function famEdit() {
     });
 }
 function passEdit() {
-  openSheet('<h2>가족 암호 바꾸기</h2><input class="in" id="np" type="text" placeholder="새 암호 (4자 이상)" autocomplete="off"><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="npgo">바꾸기</button></div>',
+  openSheet('<h2>가족 암호 바꾸기</h2><p class="muted">가족 암호는 새 휴대폰이 처음 들어올 때만 써요. 이미 들어온 휴대폰은 바꿔도 그대로 돼요(「다른 기기 모두 빼기」를 고르면 빼요). 12자 넘게, 가족만 아는 문장으로 정하면 좋아요(예: 우리집강아지이름은몽실이).</p>' +
+    '<label class="fl"><span>지금 암호</span><input class="in" id="op" type="password" autocomplete="current-password"></label>' +
+    '<label class="fl"><span>새 암호 (8자 이상, 12자 넘게 권해요)</span><input class="in" id="np" type="text" autocomplete="off"></label>' +
+    '<label class="fl-chk"><input type="checkbox" id="npdrop"> 다른 기기 모두 빼기(잃어버린 휴대폰이 있을 때)</label>' +
+    '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="npgo">바꾸기</button></div>',
     el => el.querySelector('#npgo').onclick = async () => {
-      const np = el.querySelector('#np').value.trim(); if (np.length < 4) return toast('4자 이상으로 해 주세요');
-      try { await call('setPass', np); PASS = np; LS.set('pass', np); closeSheet(); toast('암호를 바꿨어요. 가족에게 알려 주세요'); } catch (er) { toast('못 바꿨어요: ' + er.message); }
+      const op = el.querySelector('#op').value.trim(), np = el.querySelector('#np').value.trim(), dr = el.querySelector('#npdrop').checked;
+      if (!op) return toast('지금 암호를 넣어 주세요'); if (np.replace(/\s/g, '').length < 8) return toast('새 암호는 8자 이상으로 해 주세요');
+      try { await callX(op, 'setPass', [np, dr]); PASS_MEM = null; closeSheet(); toast('암호를 바꿨어요' + (dr ? ' · 다른 기기는 모두 빠졌어요' : '') + '. 가족에게 알려 주세요'); } catch (er) { toast('못 바꿨어요: ' + er.message); }
     });
+}
+const SEC_TX = { newdev: '🔐 새 기기 들어옴', drop: '🔐 기기 뺌', pass: '🔐 가족 암호 바뀜', lock: '🔐 잠금', fail: '⚠️ 틀린 암호', enroll: '🔓 새 기기 들이기 열림', reveal: '👁 여권 번호 봄', expire: '⏳ 오래된 기기 끝남', bulk: '🛑 한꺼번에 지우기 막음' };
+const agoTx = t => { if (!t) return '—'; const m = (Date.now() - t) / 6e4; return m < 2 ? '방금' : m < 60 ? Math.round(m) + '분 전' : m < 1440 ? Math.round(m / 60) + '시간 전' : Math.round(m / 1440) + '일 전'; };
+/** 들어온 기기 · 새 기기 들이기 · 보안 기록 (보안 점검 2026-11-30) */
+async function devEdit() {
+  let st; try { st = await call('devList'); } catch (e) { return toast('기기 목록을 받지 못했어요: ' + e.message); }
+  const open = st.enrollUntil > Date.now();
+  const fl = Object.keys(st.fails || {}).sort().slice(-7).map(k => (st.fails[k] ? '<span class="pill' + (st.fails[k] >= 10 ? ' hot' : '') + '">' + Number(k.slice(4, 6)) + '/' + Number(k.slice(6, 8)) + ' ' + Number(st.fails[k]) + '번</span>' : '')).join('');
+  openSheet('<h2>들어온 기기</h2><p class="muted">우리 가족 여행 자료를 볼 수 있는 휴대폰이에요. 모르는 기기나 잃어버린 휴대폰은 「빼기」를 누르면, 그 기기는 다음에 앱을 열 때 자료가 모두 지워져요.</p><div class="stack">' +
+    st.devs.slice().sort((a, b) => (b.me - a.me) || ((b.used || 0) - (a.used || 0))).map(d => '<div class="card dev-row"><span class="dev-ic">' + ic(/PC|Mac/.test(d.dev || '') ? 'book' : 'phone') + '</span><span><b>' + esc(d.who ? (((fam(d.who) || {}).role ? fam(d.who).role + ' · ' : '') + d.who) : '이름 모름') + (d.me ? ' <i class="pill">이 휴대폰</i>' : '') + '</b><small>' + esc(d.dev || '기기') + ' · 마지막 ' + esc(agoTx(d.used)) + (d.at ? ' · 처음 ' + esc(new Date(d.at).toLocaleDateString('ko-KR')) : '') + '</small></span>' +
+      (d.me ? '' : '<button class="btn danger" data-devdrop="' + esc(d.id) + '">빼기</button>') + '</div>').join('') + '</div>' +
+    '<div class="card" style="margin-top:12px"><b>' + ic('plus') + ' 새 휴대폰 들이기</b><div class="muted small" style="margin:4px 0 10px">새 휴대폰은 가족 암호만으로는 들어올 수 없어요(바깥 사람이 암호를 맞혀 보는 것을 막으려고요). 여기서 「열기」를 누르고 15분 안에 새 휴대폰에서 가족 암호를 넣어 주세요.</div>' +
+    (open ? '<div class="alert" style="--cc:var(--mint)"><span><b>열려 있어요 — ' + esc(new Date(st.enrollUntil).toTimeString().slice(0, 5)) + '까지</b><span>새 휴대폰에서 지금 가족 암호를 넣으면 돼요</span></span></div><button class="btn wide" id="enx">지금 닫기</button>' : '<button class="btn pri wide" id="eno">새 기기 들이기 열기 (15분)</button>') + '</div>' +
+    (fl ? '<div class="muted small" style="margin:12px 2px 4px">틀린 암호(최근 7일)</div><div class="flex" style="flex-wrap:wrap;gap:6px">' + fl + '</div>' : '') +
+    (st.log && st.log.length ? '<details class="card" style="margin-top:12px"><summary><b>보안 기록</b> <small class="muted">' + st.log.length + '개</small></summary><div class="sec-log">' + st.log.map(x => '<div><small>' + esc(new Date(x.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</small> ' + esc((SEC_TX[x.ev] || x.ev) + ' · ' + (x.who ? x.who + ' · ' : '') + x.msg) + '</div>').join('') + '</div></details>' : '') +
+    '<div class="sheet-acts"><button class="btn danger" id="devall">다른 기기 모두 빼기</button><button class="btn" data-act="sheet-close">닫기</button></div>', el => {
+      el.querySelectorAll('[data-devdrop]').forEach(b => b.onclick = async () => {
+        if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '한 번 더 누르면 빼요'; return; }
+        try { await call('devDrop', b.dataset.devdrop); toast('그 기기를 뺐어요'); devEdit(); } catch (e) { toast(e.message); }
+      });
+      const o = el.querySelector('#eno'); if (o) o.onclick = async () => { try { await call('enrollOpen'); toast('15분 동안 새 휴대폰이 들어올 수 있어요'); devEdit(); } catch (e) { toast(e.message); } };
+      const x = el.querySelector('#enx'); if (x) x.onclick = async () => { try { await call('enrollClose'); devEdit(); } catch (e) { toast(e.message); } };
+      el.querySelector('#devall').onclick = async () => { try { const n = await callP('devDropOthers'); toast('다른 기기 ' + n + '대를 뺐어요'); devEdit(); } catch (e) { if (e.code !== 'cancel') toast(e.message); } };
+    });
+}
+/** 다른 가족 휴대폰에서 생긴 보안 일(새 기기·기기 뺌·암호 바뀜)을 알려 줌 — 3시간에 한 번 */
+async function secCheck() {
+  if (!IN() || !ME || Date.now() - LS.get('secAt', 0) < 3 * 36e5) return; LS.set('secAt', Date.now());
+  try { const a = (await call('secPeek', LS.get('secSeen', Date.now() - 864e5))) || []; LS.set('secSeen', Date.now());
+    const ot = a.filter(x => x.who !== ME); if (ot.length) toast(ot.slice(-3).map(x => (SEC_TX[x.ev] || x.ev) + ' · ' + (x.who ? x.who + ' ' : '') + x.msg).join(' / ') + ' — 설정 → 들어온 기기에서 볼 수 있어요');
+  } catch (e) {}
 }
 async function notionEdit() {
   let st = { key: false, parent: false };
@@ -3824,8 +3928,8 @@ async function notionEdit() {
     '<label class="fl"><span>「하하가족여행」 노션 페이지 주소 ' + (st.parent ? '(들어 있음)' : '') + '</span><input class="in" id="np2" type="url" placeholder="https://www.notion.so/…"></label></div>' +
     '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="nkgo">저장</button></div>' +
     (st.key && st.parent ? '<button class="btn mint wide big" style="margin-top:10px" data-act="notion-setup">정리함 만들기</button>' : ''), el => el.querySelector('#nkgo').onclick = async () => {
-      try { const r = await call('setNotion', el.querySelector('#nk').value.trim(), el.querySelector('#np2').value.trim()); if (r.key && r.parent) { await call('notionSetup'); toast('노션에 정리함을 만들었어요'); closeSheet(); } else toast('열쇠와 페이지를 모두 넣어 주세요'); }
-      catch (er) { toast('안 됐어요: ' + er.message); }
+      try { const r = await callP('setNotion', el.querySelector('#nk').value.trim(), el.querySelector('#np2').value.trim()); if (r.key && r.parent) { await call('notionSetup'); toast('노션에 정리함을 만들었어요'); closeSheet(); } else toast('열쇠와 페이지를 모두 넣어 주세요'); }
+      catch (er) { if (er.code !== 'cancel') toast('안 됐어요: ' + er.message); }
     });
 }
 async function aiEdit() {
@@ -3839,10 +3943,10 @@ async function aiEdit() {
       el.querySelector('#aigo').onclick = async () => {
         const c = el.querySelector('#ck').value.trim(), g = el.querySelector('#gk').value.trim();
         if (!c && !g) return toast('넣을 열쇠가 없어요');
-        try { if (c) await call('setClaude', c); if (g) await call('setGemini', g); toast('저장했어요 — 연결 시험을 해 볼게요'); aiEdit().then(() => { const b = $('#aitest'); if (b) b.click(); }); } catch (er) { toast(er.message); }
+        try { if (c) await callP('setClaude', c); if (g) await callP('setGemini', g); toast('저장했어요 — 연결 시험을 해 볼게요'); aiEdit().then(() => { const b = $('#aitest'); if (b) b.click(); }); } catch (er) { if (er.code !== 'cancel') toast(er.message); }
       };
-      const cd = el.querySelector('#ckdel'); if (cd) cd.onclick = async () => { await call('setClaude', '-'); toast('클로드 열쇠를 뺐어요'); aiEdit(); };
-      const gd = el.querySelector('#gkdel'); if (gd) gd.onclick = async () => { await call('setGemini', '-'); toast('제미나이 열쇠를 뺐어요'); aiEdit(); };
+      const cd = el.querySelector('#ckdel'); if (cd) cd.onclick = async () => { try { await callP('setClaude', '-'); toast('클로드 열쇠를 뺐어요'); aiEdit(); } catch (e) { if (e.code !== 'cancel') toast(e.message); } };
+      const gd = el.querySelector('#gkdel'); if (gd) gd.onclick = async () => { try { await callP('setGemini', '-'); toast('제미나이 열쇠를 뺐어요'); aiEdit(); } catch (e) { if (e.code !== 'cancel') toast(e.message); } };
       const tb = el.querySelector('#aitest'); if (tb) tb.onclick = async () => {
         const m = el.querySelector('#aitest-msg'); m.textContent = '시험하는 중…';
         try { const r = await call('aiTest'); m.textContent = r.ok ? '✓ ' + (r.via === 'claude' ? '클로드' : '제미나이') + ' 연결됨 — 「' + (r.hi || '') + '」' : '연결이 안 돼요: ' + (r.msg || ''); }
@@ -3853,6 +3957,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.1', d: '2026-11-30', title: '우리 가족만 들어오게 문을 단단히', items: [
+    ['key', 'var(--sun)', '휴대폰에 암호를 남기지 않아요', '처음 한 번 가족 암호로 들어오면 그 휴대폰만의 열쇠가 생기고, 그 뒤로는 열쇠로 들어와요. 휴대폰에 가족 암호가 남지 않아요.'],
+    ['phone', 'var(--sky)', '새 휴대폰은 가족 휴대폰이 들여요', '새 휴대폰은 암호만으로는 못 들어와요. 이미 쓰는 가족 휴대폰의 설정 → 「들어온 기기 · 새 기기 들이기」를 누르고 15분 안에 암호를 넣어 주세요.'],
+    ['out', 'var(--warn)', '잃어버린 휴대폰은 빼요', '같은 곳에서 우리 가족 휴대폰 목록을 보고, 잃어버린 휴대폰은 「빼기」를 누르면 그 휴대폰은 다음에 열 때 자료가 모두 지워져요.'],
+    ['book', 'var(--mint)', '여권 번호는 암호를 한 번 더', '여권 번호·생년월일은 가려서 오고, 누른 뒤 가족 암호를 넣어야 1분 동안 보여요. 여권 사진은 AI에 보내지 않아요.']] },
   { v: '9.0', d: '2026-11-29', title: '지갑 티켓이 뜯은 티켓처럼', items: [
     ['ticket', 'var(--coral)', '한 장씩 뽑힌 티켓', '지갑에 겹쳐 놓인 티켓이 절취선과 양쪽 반달 홈이 있는 티켓 모양이 됐어요. 겹친 모서리 사이로 뒤 카드 그림이 비치던 것도 없앴어요.'],
     ['sun', 'var(--lav)', '어두운 화면 아래 메뉴', '어두운 화면에서 아래 메뉴가 밝은 유리로 남아 글자가 안 보이던 것을 고쳤어요.']] },
@@ -3980,7 +4089,7 @@ const NEWS = [
     ['plane', 'var(--coral)', '탑승권은 발급 전', '비행기 표는 아직 발급 전이라 「⏳ 발급 전」 카드로 기다려요. 온라인 체크인 뒤 탑승권 화면을 찍어 「표 넣기」로 넣으면 돼요.'],
     ['check', 'var(--mint)', 'USJ 표 12장 준비 끝', '1일 입장권·닌텐도 월드 입장권(16:00 정각)·푸드 바우처가 네 식구 지갑에 3장씩 들어 있어요.']] },
   { v: '5.6', d: '2026-11-26', title: '사람마다 지갑이 생겼어요', items: [
-    ['wallet', 'var(--c-관광)', '내 이름 지갑', '지갑에 임요한·장보정·임하은·임하늘 이름마다 표 모음이 있어요. 오늘 쓸 표가 맨 앞에 오고, 누르면 큰 표로 열려요. 옆으로 밀면 다음 표예요.'],
+    ['wallet', 'var(--c-관광)', '내 이름 지갑', '지갑에 가족 한 사람 한 사람 이름마다 표 모음이 있어요. 오늘 쓸 표가 맨 앞에 오고, 누르면 큰 표로 열려요. 옆으로 밀면 다음 표예요.'],
     ['ticket', 'var(--coral)', 'QR이 크고 또렷하게', 'A4 바우처를 찍어 넣으면 QR·바코드만 찾아 휴대폰에 맞는 멋진 표 모양으로 다시 그려요. 비행기·배·기차·놀이공원·전망대·식당·공연 표 모양이 있어요. 원본도 「원본」 단추로 볼 수 있어요.'],
     ['check', 'var(--mint)', '인터넷이 없어도', '넣은 표는 휴대폰에 저장돼서 인터넷이 안 돼도 앱만 열면 보여요. USJ 날엔 오늘 화면에 「지금 쓸 표」가 뜨고, 「가족 모두」를 누르면 한 사람씩 차례로 보여 줘요.'],
     ['star', 'var(--sun)', '아빠가 만든 표 그림', '비행기·배·기차·놀이공원·전망대·식당·공연 표마다 아빠가 만든 수채화 그림이 들어갔어요.']] },
@@ -4136,9 +4245,9 @@ function startRoute() {
   const t = live('trips').filter(x => x.end >= t0).sort((a, b) => (a.start || '').localeCompare(b.start || ''))[0];
   if (t) history.replaceState(null, '', tripUrl(t.id));
 }
-if (PASS) startRoute();
+if (IN()) startRoute();
 render();
-if (PASS) pull().then(() => { if (!location.hash || location.hash === '#') { startRoute(); render(); } if (ME && fam(ME)) newsCheck(); });
+if (IN()) pull().then(() => { if (!location.hash || location.hash === '#') { startRoute(); render(); } if (ME && fam(ME)) newsCheck(); });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* 새 판이 올라왔는데 휴대폰이 옛 화면을 붙들고 있으면 — 기억해 둔 화면을 지우고 새로 열기 */
 const APP_V = ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*[?&]v=(\d+).*/, '$1');
@@ -4151,7 +4260,7 @@ async function freshCheck() {
     if (!nv || nv === APP_V) return;
     // 암호·이름 고르기·입력 중·창이 열려 있을 땐 새로 열지 않음 — 넣던 암호가 지워져 「안 넘어가요」처럼 보이던 것(2026-11-26)
     const ae = document.activeElement;
-    if (!PASS || !ME || LOGGING || !$('#sheet').hidden || (typeof TKV !== 'undefined' && TKV) || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { FRESH_LATER = true; return; }
+    if (!IN() || !ME || LOGGING || !$('#sheet').hidden || (typeof TKV !== 'undefined' && TKV) || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { FRESH_LATER = true; return; }
     if (sessionStorage.getItem('haha.fresh') === nv) return;
     sessionStorage.setItem('haha.fresh', nv);
     // 받아 둔 화면을 먼저 지우지 않음 — 새 판을 다 받은 뒤에만 다시 엶(약한 로밍에서 다시 열다 끊기면 빈 화면이 되던 것, 시뮬레이션 2026-11-29). 옛 캐시는 새 서비스 워커가 켜질 때 지움
