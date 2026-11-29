@@ -116,6 +116,19 @@ const isKR = (t, r) => r && r.lat != null ? inKR(r.lat, r.lng) : r && r.cc ? r.c
 /** 차로 다니는 여행(여행 칸 drive, 또는 그 일정의 가는 길이 차) — 국내 길찾기를 자동차로(운전 여행에도 대중교통으로 열리던 것, 2026-11-29) */
 const drives = (t, r) => !!((r && r.go && r.go.t === 'car') || (t && t.drive));
 const goTo = (t, q, r) => isKR(t, r) ? nvRoute(q, r && r.lat, r && r.lng, drives(t, r) ? 'car' : 'public') : drives(t, r) ? dirUrl(q).replace('travelmode=transit', 'travelmode=driving') : dirUrl(q);
+/* 카카오내비(2026-11-29 팀장님 「카카오내비 구현」) — 카카오 공식 방법은 JavaScript SDK(Kakao.Navi.start) + 카카오 개발자 앱의 JavaScript 키(도메인 등록)뿐(앱키 없는 URL 스킴은 공식 지원 없음).
+   열쇠는 설정 → 「카카오내비 연결」에서 기록(D.meta.kakaoKey)에 — 공개 저장소엔 넣지 않음. 열쇠가 없거나 PC면 카카오맵 길찾기(/link/to/이름,위도,경도)로 */
+const KK_SDK = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js', KK_SRI = 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';
+let KK_P = null;
+function kkLoad() { return KK_P || (KK_P = new Promise((res, rej) => { if (window.Kakao) return res(window.Kakao); const sc = document.createElement('script'); sc.src = KK_SDK; sc.integrity = KK_SRI; sc.crossOrigin = 'anonymous'; sc.onload = () => window.Kakao ? res(window.Kakao) : rej(new Error('kakao')); sc.onerror = () => { KK_P = null; rej(new Error('kakao')); }; document.head.appendChild(sc); })); }
+const kkMapUrl = (name, lat, lng) => 'https://map.kakao.com/link/to/' + encodeURIComponent(String(name || '목적지').replace(/,/g, ' ')) + ',' + lat + ',' + lng;
+async function kakaoNavi(name, lat, lng) {
+  const key = (D.meta || {}).kakaoKey, web = kkMapUrl(name, lat, lng);
+  if (!key || !MOBD) { const w = window.open(web, '_blank', 'noopener'); if (!w) location.href = web; toast(!key ? '카카오내비 열쇠가 없어 카카오맵으로 열었어요 (설정 → 카카오내비 연결)' : '카카오내비는 휴대폰에서 열려요 — 카카오맵으로 열었어요'); return; }
+  try { const K = await kkLoad(); if (!K.isInitialized()) K.init(key); K.Navi.start({ name: String(name || '목적지').slice(0, 40), x: Number(lng), y: Number(lat), coordType: 'wgs84' }); }
+  catch (e) { toast('카카오내비를 못 열어 카카오맵으로 열어요'); location.href = web; }
+}
+const kkBtn = (r, name, cls) => r && r.lat != null && inKR(r.lat, r.lng) ? '<button type="button" class="btn kk' + (cls ? ' ' + cls : '') + '" data-act="knavi" data-lat="' + r.lat + '" data-lng="' + r.lng + '" data-name="' + esc(name || r.place || r.title || '') + '"><span class="kklogo" aria-hidden="true">K</span>카카오내비</button>' : '';
 const nvA = (href, cls, inner) => '<a class="' + cls + (/^(nmap|intent):/.test(href) ? ' nvapp' : '') + '" href="' + esc(href) + '"' + (/^https:/.test(href) ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? u : '';
@@ -1102,7 +1115,7 @@ function todayTab(t) {
     const nx = next[0], left = nx && mins(nx.time) != null ? mins(nx.time) - mins(now) : null;
     const leftTx = left === 0 ? '곧' : left != null && left > 0 ? (left >= 60 ? Math.floor(left / 60) + '시간' + (left % 60 ? ' ' + left % 60 + '분' : '') : left + '분') + ' 뒤' : '';
     // 지금·다음 = 「도움이 필요해요」·「먼저 챙길 것」과 같은 유리 카드 한 장(팀장님 2026-11-27)
-    const nxGo = nx && nx.place ? (u => '<a class="btn pri nc-go" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + ic('route') + '다음 「' + esc(nx.pin || planName(nx)) + '」까지 길찾기</a>')(goTo(t, nx.place, nx)) : '';
+    const nxGo = nx && nx.place ? (u => '<a class="btn pri nc-go" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + ic('route') + '다음 「' + esc(nx.pin || planName(nx)) + '」까지 길찾기</a>')(goTo(t, nx.place, nx)) + (drives(t, nx) ? kkBtn(nx, nx.place, 'nc-kk') : '') : ''; // 운전 여행이면 카카오내비도
     const nowLine = (cur || nx) ? '<div class="now-card">' + (cur ? '<div class="nc-row"><span class="nc-ic now">' + ic('walk') + '</span><span class="nc-tx"><small>지금</small><b>' + esc(cur.title) + '</b></span></div>' : '') + (nx ? '<div class="nc-row"><span class="nc-ic next">' + ic('pin') + '</span><span class="nc-tx"><small>다음 · <span class="num">' + esc(nx.time || '') + '</span></small><b>' + esc(nx.title) + '</b></span>' + (leftTx ? '<em class="nc-left">' + leftTx + '</em>' : '') + '</div>' : '') + nxGo + '</div>' : '';
     h += '<div class="sec now-sec"><div class="sec-h"><h3 class="ih"><img class="h-art" src="img/clock.webp" alt="">지금 · 다음 일정</h3><span class="flex" style="gap:10px"><button class="linkbtn" data-act="late">⏱ 늦어졌어요</button><button class="linkbtn" data-act="tab" data-v="plan">오늘 전체</button></span></div>' +
       nowLine + (show.length ? tlList(t, show, true) : '<div class="card empty"><div class="art">🎉</div><b>오늘 일정을 다 마쳤어요</b></div>') + '</div>';
@@ -1614,7 +1627,7 @@ function itemView(t, i) {
       '<a class="btn" href="' + esc(mapUrl('편의점 near ' + q)) + '" target="_blank" rel="noopener">' + eb('🏪', '#E3EEFF') + '주변 편의점</a>' +
       '<a class="btn" href="' + esc(mapUrl('관광 명소 near ' + q)) + '" target="_blank" rel="noopener">' + eb('🎡', '#F1E6FF') + '주변 볼거리</a>';
     if (kr) h += '<div class="iv-go">' + (i.lat != null ?
-      nvA(nvRoute(nq, i.lat, i.lng, 'public', fromR), 'btn pri nv', '<span class="nvlogo">N</span>네이버 길찾기' + (fromR ? ' (앞 일정에서)' : '')) +
+      (drives(t, i) ? kkBtn(i, nq, 'pri') : '') + nvA(nvRoute(nq, i.lat, i.lng, drives(t, i) ? 'car' : 'public', fromR), 'btn ' + (drives(t, i) ? 'nv-o' : 'pri nv'), '<span class="nvlogo">N</span>네이버 길찾기' + (drives(t, i) ? ' (차)' : '') + (fromR ? ' (앞 일정에서)' : '')) + (drives(t, i) ? '' : kkBtn(i, nq)) +
       nvA(nvPlace(nq, i.lat, i.lng), 'btn nv-o', '<span class="nvlogo">N</span>네이버 지도') +
       nvA(nvRoute(nq, i.lat, i.lng, 'walk', fromR), 'btn nv-o', '<span class="nvlogo">N</span>걸어서') +
       nvA(nvRoute(nq, i.lat, i.lng, 'car', fromR), 'btn nv-o', '<span class="nvlogo">N</span>차') :
@@ -3402,6 +3415,8 @@ document.addEventListener('click', e => {
     install: () => openSheet('<h2>휴대폰 홈 화면에 앱처럼 두기</h2><div class="stack"><div class="card"><b>아이폰 (사파리)</b><div class="muted">아래 공유 단추 → 「홈 화면에 추가」</div></div><div class="card"><b>갤럭시 (크롬·삼성 인터넷)</b><div class="muted">오른쪽 위 ⋮ 또는 ≡ → 「홈 화면에 추가」 또는 「앱 설치」</div></div></div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>'),
     'book-read': () => { const k = BKEY(t, v); const on = !LS.get(k, false); LS.set(k, on); if (on) buzz(); render(); },
     'sos-go': () => sosOpen(t),
+    knavi: () => kakaoNavi(el.dataset.name, el.dataset.lat, el.dataset.lng),
+    'kk-edit': () => kkEdit(),
     'sos-say': () => { const x = (SOS_SAY[t.country] || [])[+v]; if (!x) return; const hb = hotelOf(t), lost = +v === 0;
       openSheet('<div class="tr-show" lang="ja">' + esc(x[2]) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(x[1]) + '</div>' +
         (lost ? (fl => fl.length ? '<div class="card" style="text-align:center;margin-bottom:8px"><small class="muted" lang="ja">家族の電話番号(가족 전화) — ここに電話してください</small>' + fl.map(f => '<div class="num" style="font-size:20px;font-weight:800;margin-top:4px">' + esc(telFix(f.tel, 'KR').s) + ' <small class="muted" style="font-size:13px">' + esc(f.role || f.name) + '</small></div>').join('') + '</div>' : '')((t.members || []).filter(m => m !== ME).map(m => fam(m)).filter(f => f && f.tel)) : '') +
@@ -3749,6 +3764,7 @@ function settings() {
     '<button data-act="big">' + ib('text', 'var(--coral)', 1) + '<span>글씨 ' + (!big ? '크게' : document.documentElement.classList.contains('bigx') ? '보통으로' : '아주 크게') + '<small>지금 ' + (!big ? '보통' : document.documentElement.classList.contains('bigx') ? '아주 크게' : '크게') + ' · 누를 때마다 보통 → 크게 → 아주 크게</small></span></button>' +
     '<button data-act="solid">' + ib('sun', 'var(--sky)', 1) + '<span>' + (document.documentElement.classList.contains('solid') ? '유리 효과 다시 켜기' : '선명하게 (유리 효과 끄기)') + '<small>' + (document.documentElement.classList.contains('solid') ? '지금 선명하게 보여요' : '글씨가 잘 안 보이면 눌러 주세요') + '</small></span></button>' +
     '<button data-act="eco">' + ib('plug', 'var(--mint)', 1) + '<span>' + (ECO() ? '절전 끄기' : '절전 켜기') + '<small>' + (LS.get('eco', null) == null ? '지금 저절로 — 전지 20% 아래면 켜져요' : ECO() ? '켜 둠 — 움직임·유리 효과를 끄고 덜 물어요' : '꺼 둠') + '</small></span></button>' +
+    '<button data-act="kk-edit">' + ib('car', '#C9A400', 1) + '<span>카카오내비 연결<small>' + ((D.meta || {}).kakaoKey ? '연결됨 — 국내 일정의 「카카오내비」가 앱으로 바로 안내해요' : '열쇠를 넣으면 「카카오내비」 단추가 앱으로 바로 안내해요 (없으면 카카오맵)') + '</small></span></button>' +
     '<button data-act="who-again">' + ib('users', 'var(--sky)', 1) + '<span>다른 사람으로 바꾸기</span></button>' +
     '<button data-act="fam-edit">' + ib('users', 'var(--mint)', 1) + '<span>가족 목록<small>' + esc(D.meta.family.map(f => f.name).join(', ')) + '</small></span></button>' +
     '<button data-act="pass-edit">' + ib('key', 'var(--sun)', 1) + '<span>가족 암호 바꾸기<small>바꾸면 다른 가족도 새 암호를 넣어야 해요</small></span></button>' +
@@ -3764,6 +3780,18 @@ function settings() {
     '<button data-act="pull">' + ib('sync', 'var(--sky)', 1) + '<span>지금 새로 받기<small>앱 v' + APP_V + ' · 기록 판 ' + D.rev + (Q.length ? ' · 못 보낸 고침 ' + Q.length + '개' : '') + '</small></span></button>' +
     '<button data-act="logout" style="color:var(--warn)">' + ib('out', 'var(--warn)', 1) + '<span>이 기기에서 나가기<small>이 휴대폰의 사본과 암호를 지워요</small></span></button>' +
     '</div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>');
+}
+/** 카카오내비 열쇠(카카오 개발자 앱의 JavaScript 키 — 웹 페이지에 쓰는 공개용 키라 기록 파일에 둠, 도메인으로 막혀 있음) */
+function kkEdit() {
+  const cur = (D.meta || {}).kakaoKey || '';
+  openSheet('<h2>🚗 카카오내비 연결</h2><p class="muted">카카오는 공식적으로 「카카오 개발자 앱의 JavaScript 키」가 있어야 카카오내비 앱으로 길안내를 넘겨 줘요. 한 번만 하면 가족 모두 써요.</p>' +
+    '<ol class="kk-how"><li><a href="https://developers.kakao.com/console/app" target="_blank" rel="noopener">카카오 개발자 사이트</a>에 카카오 계정으로 로그인 → 「애플리케이션 추가」(이름 예: 하하가족여행)</li><li>그 앱 → 「플랫폼 키」 → 「JavaScript 키」 복사</li><li>같은 곳 「JavaScript SDK 도메인」에 <b>https://4gospel.github.io</b> 넣고 저장</li><li>아래 칸에 붙여 넣고 「저장」</li></ol>' +
+    '<input class="in" id="kkkey" placeholder="JavaScript 키 (영문·숫자 32자)" value="' + esc(cur) + '" autocomplete="off" spellcheck="false">' +
+    '<div class="muted small" style="margin-top:6px">열쇠가 없어도 「카카오내비」 단추는 카카오맵 길찾기로 열려요. 카카오내비 앱이 없으면 설치 화면이 열려요. 휴대폰에서만 돼요.</div>' +
+    '<div class="sheet-acts">' + (cur ? '<button class="btn" id="kkdel">연결 끊기</button>' : '<button class="btn" data-act="sheet-close">닫기</button>') + '<button class="btn pri" id="kkgo">저장</button></div>', el => {
+      el.querySelector('#kkgo').onclick = () => { const k = el.querySelector('#kkkey').value.trim(); if (!/^[0-9a-f]{32}$/i.test(k)) return toast('JavaScript 키는 영문·숫자 32자예요'); put('meta', Object.assign({}, D.meta, { kakaoKey: k })); closeSheet(); toast('카카오내비를 연결했어요'); };
+      const dl = el.querySelector('#kkdel'); if (dl) dl.onclick = () => { const m = Object.assign({}, D.meta); delete m.kakaoKey; put('meta', m); closeSheet(); toast('카카오내비 연결을 끊었어요'); };
+    });
 }
 function famEdit() {
   openSheet('<h2>가족 목록</h2><p class="muted">한 줄에 한 사람, 「이름 / 관계 / 휴대폰」으로 적어 주세요. 관계는 인사말에, 휴대폰은 「도움이 필요해요」 창의 가족 전화 단추에 쓰여요(예: 임하늘 / 아들 / 010-1234-5678).</p><textarea class="in" id="famtx" rows="6">' + esc(D.meta.family.map(f => f.name + ' / ' + (f.role || '') + (f.tel ? ' / ' + f.tel : '')).join('\n')) + '</textarea>' +
@@ -3818,6 +3846,9 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.8', d: '2026-11-29', title: '카카오내비로 바로 길안내', items: [
+    ['car', '#C9A400', '국내 일정에 「카카오내비」', '국내 일정을 열면 노란 「카카오내비」 단추가 있어요. 차로 다니는 여행이면 맨 앞에, 오늘 화면 「다음 일정까지 길찾기」 아래에도 나와요.'],
+    ['key', 'var(--sky)', '한 번만 연결하면 돼요', '설정 → 「카카오내비 연결」에 카카오 개발자 사이트의 JavaScript 키를 넣으면 카카오내비 앱으로 바로 안내해요. 넣기 전에는 카카오맵 자동차 길찾기로 열려요.']] },
   { v: '8.7', d: '2026-11-29', title: '글씨 아주 크게 · 준비물 기본 목록', items: [
     ['pen', 'var(--coral)', '글씨를 세 단계로', '설정 → 「글씨」를 누를 때마다 보통 → 크게 → 아주 크게로 바뀌어요. 아주 크게에서는 좁은 칸을 한 줄에 하나씩 보여 줘요.'],
     ['prep', 'var(--mint)', '준비물 기본 목록', '「할 일」·「함께 챙길 짐」이 비어 있으면, 해외·국내·차 여행에 맞춘 기본 목록을 한 번에 넣을 수 있어요. 국내 여행 수첩은 여권·말·환율 칸을 빼서 짧아졌어요.'],

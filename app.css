@@ -1857,3 +1857,9 @@ html.bigx .nav{zoom:.86}
 html.bigx .sheet-acts .btn{min-width:0}
 .sos-call .sc-n2,.sos-call .sc-n{white-space:nowrap} /* 전화번호는 중간에서 꺾지 않음 */
 html.bigx .sos-call .sc-ic{font-size:22px;width:30px}
+/* 카카오내비 단추 (2026-11-29) */
+.btn.kk{background:#FEE500;color:#191919;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 4px 12px rgba(254,229,0,.35);font-weight:800}
+.btn.kk .kklogo{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;background:#191919;color:#FEE500;font-size:13px;font-weight:900;margin-right:6px;flex:none}
+.btn.kk.pri{min-height:48px}
+.now-card .nc-kk{width:100%;margin-top:8px;justify-content:center}
+.kk-how{margin:10px 0 12px;padding-left:20px;line-height:1.6;font-size:15px}.kk-how li{margin-bottom:4px}.kk-how a{color:var(--sky);font-weight:700}
