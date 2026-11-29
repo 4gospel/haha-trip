@@ -1863,3 +1863,68 @@ html.bigx .sos-call .sc-ic{font-size:22px;width:30px}
 .btn.kk.pri{min-height:48px}
 .now-card .nc-kk{width:100%;margin-top:8px;justify-content:center}
 .kk-how{margin:10px 0 12px;padding-left:20px;line-height:1.6;font-size:15px}.kk-how li{margin-bottom:4px}.kk-how a{color:var(--sky);font-weight:700}
+
+/* ===== 어두운 화면 (2026-11-29 팀장님 「어두운 화면 있으면 좋을까? 그렇다면 구현」) =====
+   설정 → 「화면」 밝게(처음) / 어둡게 / 휴대폰 따라 → html[data-theme="dark"]. 색은 토큰으로만 바꾸고, 흰색을 박아 둔 곳은 아래에서 하나씩 덮음.
+   티켓 QR·바코드·여권 사진처럼 흰 바탕이 있어야 읽히는 곳은 흰색 그대로 */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0F1620; --bg2:#141D29; --card:#1A2431; --ink:#EDF1F6; --soft:#AEB8C4; --sub:#AEB8C4; --faint:#8C97A5; --line:#2B3747; --fill:#212C3A;
+  --sky:#6EA8FF; --sun:#FFD36E; --coral:#FF8E70; --mint:#45D6B8; --lav:#B49CFF; --pink:#FF86B6; --warn:#FF6B70; --ok:#3CCB8E; --navy:#0B1626;
+  --coral-ink:#FF9C7E; --warn-ink:#FF7B80; --muted:#AEB8C4; --faint:#98A3B1;
+  --c-이동:#6EA8FF; --c-관광:#45D6B8; --c-식사:#FF8E70; --c-간식:#FFD36E; --c-숙소:#B49CFF; --c-쇼핑:#FF86B6; --c-주차:#7FA6FF; --c-기타:#A3ADBA; --c-선물:#FF8AA6; --c-통신:#5CCBEA; --c-준비:#9AABD0;
+  --sh:0 1px 2px rgba(0,0,0,.45),0 8px 24px rgba(0,0,0,.4);
+  --glass:linear-gradient(180deg,rgba(36,48,63,.9),rgba(27,37,50,.84));
+  --glass-regular:linear-gradient(180deg,rgba(36,48,63,.92),rgba(27,37,50,.86));
+  --glass-thick:linear-gradient(180deg,#1D2835,#18222E);
+  --glass-edge:inset 0 1px 0 rgba(255,255,255,.07),0 0 0 1px rgba(255,255,255,.08),0 8px 24px rgba(0,0,0,.45);
+  --glass-edge-sm:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1px rgba(255,255,255,.10),0 2px 8px rgba(0,0,0,.35);
+  --rb-desk:#0E1218; --rb-paper:#1C1A17; --rb-ink:#ECE6DC; --rb-soft:#B2A797; --rb-edge:#3A342C; --rb-acc:#F09A6E; --rb-story:#2A241C; --rb-voice:#1C2633; --rb-tip:#18291F; --rb-land:#26221C; --rb-sea:#1E3348;
+}
+:root[data-theme="dark"]::before{opacity:.5}
+:root[data-theme="dark"] .toast{background:rgba(30,41,55,.96);color:var(--ink)}
+:root[data-theme="dark"] .rb-chk{color:#FFD36E}
+:root[data-theme="dark"] .rb-era span{background:hsl(calc(20 + var(--i)*26) 30% 22%);color:#eee}
+:root[data-theme="dark"] img.art-img,:root[data-theme="dark"] .h-art,:root[data-theme="dark"] .th-art{filter:brightness(.92)}
+
+/* 어두운 화면: 흰 바탕을 박아 둔 화면 부품 → 카드 색 (티켓·QR·택시 카드·지도 위 이름표·사진 액자는 흰색 그대로 — 남에게 보여 주거나 읽혀야 함) */
+:root[data-theme="dark"] .sheet-card .in,:root[data-theme="dark"] .in{background:#141D28;border-color:#2E3B4C;color:var(--ink)}
+:root[data-theme="dark"] .in:focus{background:#101823}
+:root[data-theme="dark"] .prep-tabs button.on{background:var(--card);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 0 1.5px color-mix(in srgb,var(--coral) 60%,transparent)}
+:root[data-theme="dark"] .tl-card.sun .chk,:root[data-theme="dark"] .chk::before,:root[data-theme="dark"] .urg-list .chk::before,:root[data-theme="dark"] .ph-got::before{background:#141D28;border-color:#3A4757}
+:root[data-theme="dark"] .ring{background:conic-gradient(var(--mint) calc(var(--p)*1%),#2B3747 0)}:root[data-theme="dark"] .ring span,:root[data-theme="dark"] .flow-book .book-cover .ring span{background:var(--card)}
+:root[data-theme="dark"] .tk-people button,:root[data-theme="dark"] .flow-pass .tk-people button{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+:root[data-theme="dark"] .flow-book .outfit,:root[data-theme="dark"] .flow-book .readchk,:root[data-theme="dark"] .flow-book .card .btn:not(.pri){background:var(--card);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+:root[data-theme="dark"] .sos-call{background:var(--card);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+:root[data-theme="dark"] .sos-call.big{background:#2A1C1F;box-shadow:0 0 0 1.5px color-mix(in srgb,var(--warn-ink) 45%,transparent)}
+:root[data-theme="dark"] .taxi-go{background:#33290F;color:#FFD98A;border-color:#5A4718}
+:root[data-theme="dark"] .bring-chips .wxc.warm{background:#33290F;color:#FFD98A}
+:root[data-theme="dark"] .tr-ic,:root[data-theme="dark"] .qp-cam{background:rgba(255,255,255,.1)}
+:root[data-theme="dark"] .toast{background:rgba(30,41,55,.96)}
+:root[data-theme="dark"] .memo-card{color:#1F2A37}
+html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{background:#18212D!important}
+:root[data-theme="dark"].solid .iconbtn,:root[data-theme="dark"].solid .seg,:root[data-theme="dark"].solid .chipbtn:not(.on),:root[data-theme="dark"].solid .day:not(.on),:root[data-theme="dark"].solid .wseg,:root[data-theme="dark"].solid .wl-who button,:root[data-theme="dark"].solid .sheet-back{background:var(--card)!important;box-shadow:0 0 0 1.5px rgba(255,255,255,.18)!important}
+:root[data-theme="dark"].solid .seg button.on,:root[data-theme="dark"].solid .wseg button.on{background:var(--ink)!important;color:var(--bg)!important}
+@media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  :root[data-theme="dark"] .nav,:root[data-theme="dark"] .toast{background:#18212D!important}
+  :root[data-theme="dark"] .seg,:root[data-theme="dark"] .chipbtn:not(.on),:root[data-theme="dark"] .day:not(.on),:root[data-theme="dark"] .iconbtn,:root[data-theme="dark"] .wseg{background:var(--card)!important;box-shadow:0 0 0 1.5px rgba(255,255,255,.2)!important}
+  :root[data-theme="dark"] .seg button.on,:root[data-theme="dark"] .wseg button.on{background:var(--ink)!important;color:var(--bg)!important}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root[data-theme="dark"] .toast,:root[data-theme="dark"] .nav{background:#18212D}}
+/* 어두운 화면: 시간대 알약·가는 길·날짜 칸·예산 판 */
+:root[data-theme="dark"] .tl-card.b-dawn{--tod:#2C2540;--tod-ink:#D3C1F5}:root[data-theme="dark"] .tl-card.b-morning,:root[data-theme="dark"] .sc-leg .b-morning{--tod:#3A2F12;--tod-ink:#FFD98A}:root[data-theme="dark"] .tl-card.b-day,:root[data-theme="dark"] .sc-leg .b-day{--tod:#1B2C45;--tod-ink:#A8CAFF}:root[data-theme="dark"] .tl-card.b-evening,:root[data-theme="dark"] .sc-leg .b-evening{--tod:#3D2219;--tod-ink:#FFB49A}:root[data-theme="dark"] .tl-card.b-night,:root[data-theme="dark"] .sc-leg .b-night{--tod:#232A47;--tod-ink:#B9C3F2}
+:root[data-theme="dark"] .tl-card .tm b{color:var(--tod-ink,var(--soft))}
+:root[data-theme="dark"] .tl-arrow .goline,:root[data-theme="dark"] .goline{color:#9CC3FF}
+:root[data-theme="dark"] .day.on{background:linear-gradient(180deg,#3B5784,#2A4268)}
+:root[data-theme="dark"] [data-tab="plan"] .day.on{background:linear-gradient(160deg,#3F7BE0,#2C5DB8)}
+:root[data-theme="dark"] .bud3 .b3-s{background:linear-gradient(180deg,color-mix(in srgb,var(--coral) 18%,var(--card)),var(--card))}
+:root[data-theme="dark"] .bud3 .b3-l{background:linear-gradient(180deg,color-mix(in srgb,var(--mint) 18%,var(--card)),var(--card))}
+:root[data-theme="dark"] .bud3 .b3-l b{color:#5FE0C2}
+:root[data-theme="dark"] .bud3 .b3-l.over{background:linear-gradient(180deg,#3A1E22,var(--card))}
+:root[data-theme="dark"] .nav button.on .pillbg{background:linear-gradient(180deg,rgba(255,142,112,.28),rgba(255,142,112,.16));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,142,112,.3)}
+:root[data-theme="dark"] .tk-lb{color:color-mix(in srgb,var(--wc) 45%,#fff);background:color-mix(in srgb,var(--wc) 22%,var(--card))}
+
+:root[data-theme="dark"] .iv-rows .tip b{color:#F2C46A}
+:root[data-theme="dark"] .quick-photo{background:linear-gradient(135deg,#C24A28,#C9652A)}
+:root[data-theme="dark"] .tr-quick{background:linear-gradient(135deg,#2F62C4,#3B78D8)!important}
+:root[data-theme="dark"] .seg button.on,:root[data-theme="dark"] .wseg button.on{background:linear-gradient(180deg,#364660,#2C3A50);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.08),0 3px 10px rgba(0,0,0,.3)}
+:root[data-theme="dark"] .leaflet-tile-pane{filter:brightness(.82) saturate(.9)}

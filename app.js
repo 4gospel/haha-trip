@@ -33,6 +33,11 @@ const persist = () => {
 };
 if (LS.get('big', false)) document.documentElement.classList.add('big');
 if (LS.get('big', false) && LS.get('bigx', false)) document.documentElement.classList.add('bigx'); // 아주 크게(2026-11-29 — 크게가 12%뿐이라 어르신께 모자라던 것)
+/* 화면 밝기 — LS theme: 'light'(처음) | 'dark' | 'auto'(휴대폰 설정 따라). html data-theme="dark"면 어두운 색 토큰(2026-11-29) */
+const THEME_MQ = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function themeApply() { const m = LS.get('theme', 'light'), dark = m === 'dark' || (m === 'auto' && !!(THEME_MQ && THEME_MQ.matches)); const H = document.documentElement; if (dark) H.setAttribute('data-theme', 'dark'); else H.removeAttribute('data-theme');
+  const cs = document.querySelector('meta[name="color-scheme"]'); if (cs) cs.content = dark ? 'dark' : 'only light'; const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.content = dark ? '#0F1620' : '#0E2A47'; }
+themeApply(); try { THEME_MQ && THEME_MQ.addEventListener('change', themeApply); } catch (e) {}
 if (LS.get('solid', false)) document.documentElement.classList.add('solid'); // 「선명하게」 — 유리 효과 끄기(전문가 의견 2026-11-26)
 /* 절전 — 움직임·유리 효과·1분 다시 그리기를 끄고 서버는 1분에 한 번만 물음. LS eco: true 켬 / false 끔 / 없음 = 전지 20% 아래(충전 안 할 때) 저절로(시뮬레이션 2026-11-29 「전지 8%」) */
 let AUTO_ECO = false;
@@ -3404,6 +3409,7 @@ document.addEventListener('click', e => {
     'export-notion': () => exportTo('exportNotion', v, '노션'),
     settings: () => settings(),
     'who-again': () => { ME = ''; LS.del('me'); closeSheet(); render(); },
+    theme: () => { const order = ['light', 'dark', 'auto'], nx = order[(order.indexOf(LS.get('theme', 'light')) + 1) % 3]; LS.set('theme', nx); themeApply(); closeSheet(); render(); toast({ light: '밝은 화면으로 했어요', dark: '어두운 화면으로 했어요', auto: '휴대폰 설정을 따라요' }[nx]); },
     eco: () => { const on = !ECO(); LS.set('eco', on); ecoApply(); closeSheet(); toast(on ? '절전을 켰어요 — 움직임을 줄이고 서버는 1분에 한 번 물어요' : '절전을 껐어요'); },
     solid: () => { const on = !LS.get('solid', false); LS.set('solid', on); ecoApply(); closeSheet(); toast(on ? '유리 효과를 끄고 선명하게 했어요' : '유리 효과를 다시 켰어요'); },
     big: () => { const H = document.documentElement, lv = !H.classList.contains('big') ? 1 : !H.classList.contains('bigx') ? 2 : 0; H.classList.toggle('big', lv > 0); H.classList.toggle('bigx', lv === 2); LS.set('big', lv > 0); LS.set('bigx', lv === 2); closeSheet(); render(); toast(['글씨를 보통으로 했어요', '글씨를 크게 했어요', '글씨를 아주 크게 했어요'][lv]); },
@@ -3763,6 +3769,7 @@ function settings() {
   openSheet('<h2>설정</h2><div class="flex" style="margin-bottom:8px">' + av(ME, 44) + '<div><b style="font-size:17px">' + esc(ME) + '</b><div class="muted">이 휴대폰을 쓰는 사람</div></div></div><div class="menu-list">' +
     '<button data-act="big">' + ib('text', 'var(--coral)', 1) + '<span>글씨 ' + (!big ? '크게' : document.documentElement.classList.contains('bigx') ? '보통으로' : '아주 크게') + '<small>지금 ' + (!big ? '보통' : document.documentElement.classList.contains('bigx') ? '아주 크게' : '크게') + ' · 누를 때마다 보통 → 크게 → 아주 크게</small></span></button>' +
     '<button data-act="solid">' + ib('sun', 'var(--sky)', 1) + '<span>' + (document.documentElement.classList.contains('solid') ? '유리 효과 다시 켜기' : '선명하게 (유리 효과 끄기)') + '<small>' + (document.documentElement.classList.contains('solid') ? '지금 선명하게 보여요' : '글씨가 잘 안 보이면 눌러 주세요') + '</small></span></button>' +
+    '<button data-act="theme">' + ib('sun', 'var(--lav)', 1) + '<span>화면 ' + ({ light: '밝게', dark: '어둡게', auto: '휴대폰 따라' })[LS.get('theme', 'light')] + '<small>누를 때마다 밝게 → 어둡게 → 휴대폰 따라 · 밤에 눈이 덜 부시고 전지를 아껴요</small></span></button>' +
     '<button data-act="eco">' + ib('plug', 'var(--mint)', 1) + '<span>' + (ECO() ? '절전 끄기' : '절전 켜기') + '<small>' + (LS.get('eco', null) == null ? '지금 저절로 — 전지 20% 아래면 켜져요' : ECO() ? '켜 둠 — 움직임·유리 효과를 끄고 덜 물어요' : '꺼 둠') + '</small></span></button>' +
     '<button data-act="kk-edit">' + ib('car', '#C9A400', 1) + '<span>카카오내비 연결<small>' + ((D.meta || {}).kakaoKey ? '연결됨 — 국내 일정의 「카카오내비」가 앱으로 바로 안내해요' : '열쇠를 넣으면 「카카오내비」 단추가 앱으로 바로 안내해요 (없으면 카카오맵)') + '</small></span></button>' +
     '<button data-act="who-again">' + ib('users', 'var(--sky)', 1) + '<span>다른 사람으로 바꾸기</span></button>' +
@@ -3846,6 +3853,9 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.9', d: '2026-11-29', title: '어두운 화면이 생겼어요', items: [
+    ['sun', 'var(--lav)', '밤에는 어둡게', '설정 → 「화면」을 누를 때마다 밝게 → 어둡게 → 휴대폰 따라로 바뀌어요. 밤거리·숙소에서 눈이 덜 부시고, 휴대폰 전지도 아껴요.'],
+    ['ticket', 'var(--mint)', '티켓·택시 카드는 그대로 하얗게', '입구에서 찍는 QR·바코드와 기사님께 보여 주는 택시 카드는 잘 읽히도록 어두운 화면에서도 흰 바탕이에요. 처음은 지금처럼 밝은 화면이에요.']] },
   { v: '8.8', d: '2026-11-29', title: '카카오내비로 바로 길안내', items: [
     ['car', '#C9A400', '국내 일정에 「카카오내비」', '국내 일정을 열면 노란 「카카오내비」 단추가 있어요. 차로 다니는 여행이면 맨 앞에, 오늘 화면 「다음 일정까지 길찾기」 아래에도 나와요.'],
     ['key', 'var(--sky)', '한 번만 연결하면 돼요', '설정 → 「카카오내비 연결」에 카카오 개발자 사이트의 JavaScript 키를 넣으면 카카오내비 앱으로 바로 안내해요. 넣기 전에는 카카오맵 자동차 길찾기로 열려요.']] },
