@@ -1819,3 +1819,20 @@ html.solid .sheet-back{background:#fff;box-shadow:0 0 0 1.5px rgba(31,42,55,.22)
 .facts div:has(>b>a){flex-wrap:wrap;row-gap:4px}
 .facts div:has(>b>a)>span{flex:1 1 8.5em;min-width:0}
 .facts div:has(>b>a)>b{flex:0 0 auto;max-width:100%;margin-left:auto}
+/* 오래된 자료 표시 (2026-11-29) */
+.sync.stale i{background:var(--sun)}
+@media (max-width:360px){.sync.stale{font-size:12px;gap:4px}}
+.tk-more-h{flex-basis:100%;font-size:13px;font-weight:700;color:var(--soft);margin:0 2px -2px}
+/* 도움 창: 가까운 병원·약국 · 보여 주는 말 · 머리 줄 도움 단추 (2026-11-29) */
+.sos-near{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sos-near .btn{min-height:48px;font-size:15.5px;font-weight:700;justify-content:center;text-decoration:none}
+.sos-say{margin-top:12px;padding:12px 12px 6px;border-radius:18px;background:var(--glass-regular,var(--card));box-shadow:var(--glass-edge-sm,var(--sh))}
+.sos-say>b{display:block;font-size:15px;margin-bottom:6px}.sos-say>b small{font-weight:500;color:var(--soft);font-size:12.5px;margin-left:4px}
+.sos-say button{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:8px 2px;border-top:1px solid var(--line);font-size:15.5px;text-align:left;color:var(--ink)}
+.sos-say button span{font-size:20px;flex:none;width:26px;text-align:center}
+.iconbtn.sos-top{color:#C62A2F}
+.iconbtn.sos-top .i{stroke-width:2.3}
+.fl-chk{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:var(--fill,#F3F5F8);font-size:14.5px;line-height:1.45;color:var(--soft)}
+.fl-chk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--coral,#E8613C)}
+@media (max-width:430px){.topbar:has(.sos-top) .sync:not(.bad):not(.wait):not(.stale){font-size:0;gap:0}} /* 도움 단추가 있으면 「구글에 저장됨」은 점만 — 여행 이름이 「오사...」로 잘리던 것 */
+.tk-more button b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
