@@ -1815,3 +1815,7 @@ html.solid .sheet-top{background:var(--card);-webkit-backdrop-filter:none;backdr
 html.solid .sheet-back{background:#fff;box-shadow:0 0 0 1.5px rgba(31,42,55,.22)}
 .sheet-card .iv-head{top:38px;margin-top:-6px}
 .sheet-card{overscroll-behavior:contain}
+/* 비상 연락: 긴 전화번호가 화면 밖으로 나가지 않게 — 번호는 줄이지 않고, 칸이 모자라면 번호만 다음 줄 오른쪽으로 (2026-11-29) */
+.facts div:has(>b>a){flex-wrap:wrap;row-gap:4px}
+.facts div:has(>b>a)>span{flex:1 1 8.5em;min-width:0}
+.facts div:has(>b>a)>b{flex:0 0 auto;max-width:100%;margin-left:auto}
