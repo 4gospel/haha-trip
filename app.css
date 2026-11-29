@@ -1847,3 +1847,13 @@ html.eco *,html.eco *::before,html.eco *::after{animation:none!important;transit
 .toast{width:max-content;max-width:min(calc(100vw - 32px),480px);display:flex;align-items:center;gap:12px;border-radius:22px;line-height:1.4;text-align:left}
 .toast span{min-width:0;overflow-wrap:anywhere;word-break:keep-all}
 .toast button{flex:none;white-space:nowrap}
+/* 아주 크게 (2026-11-29) */
+html.bigx body{zoom:1.25}
+/* 아주 크게: 좁은 칸은 한 줄에 하나씩 · 아래 메뉴는 조금만 키움 (2026-11-29, 344px 점검) */
+html.bigx .sos-row{display:grid;grid-template-columns:1fr;gap:8px}
+html.bigx .sos-row>*{width:100%}
+html.bigx .tk-more button{flex-basis:100%}
+html.bigx .nav{zoom:.86}
+html.bigx .sheet-acts .btn{min-width:0}
+.sos-call .sc-n2,.sos-call .sc-n{white-space:nowrap} /* 전화번호는 중간에서 꺾지 않음 */
+html.bigx .sos-call .sc-ic{font-size:22px;width:30px}

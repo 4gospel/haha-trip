@@ -32,6 +32,7 @@ const persist = () => {
   if (!okQ && !persist.qw) { persist.qw = true; setTimeout(() => toast('고친 내용을 이 휴대폰에 담지 못했어요. 인터넷 연결을 확인해 주세요'), 50); }
 };
 if (LS.get('big', false)) document.documentElement.classList.add('big');
+if (LS.get('big', false) && LS.get('bigx', false)) document.documentElement.classList.add('bigx'); // 아주 크게(2026-11-29 — 크게가 12%뿐이라 어르신께 모자라던 것)
 if (LS.get('solid', false)) document.documentElement.classList.add('solid'); // 「선명하게」 — 유리 효과 끄기(전문가 의견 2026-11-26)
 /* 절전 — 움직임·유리 효과·1분 다시 그리기를 끄고 서버는 1분에 한 번만 물음. LS eco: true 켬 / false 끔 / 없음 = 전지 20% 아래(충전 안 할 때) 저절로(시뮬레이션 2026-11-29 「전지 8%」) */
 let AUTO_ECO = false;
@@ -342,6 +343,7 @@ function adopt(d, mine) {
   for (const op of Q) {
     if (op.c === 'meta') { d.meta = op.v; continue; }
     const cur = d[op.c][op.id];
+    if (op.c === 'trips' && cur && (cur.payins || op.v.payins)) { const pu = payUnion(cur.payins, op.v.payins); if ((cur.ts || 0) <= op.v.ts) d[op.c][op.id] = Object.assign({}, op.v, { payins: pu }); else d[op.c][op.id] = Object.assign({}, cur, { payins: pu }); continue; }
     if (!cur || (cur.ts || 0) <= op.v.ts) d[op.c][op.id] = op.v;
   }
   if (!mine) othersChanged(d);
@@ -1735,6 +1737,8 @@ function budgetOf(t) {
 }
 /* 정산 — 자녀만 낼 몫을 정하고(팀장님), 나머지는 우리 부부가 모두 냄 · 자녀가 먼저 결제한 것(예: 하늘이 숙소)은 그 자녀 몫에서 빠짐 · 들어온 돈은 자녀가 나중에 부부에게 낸 돈 */
 const payinsOf = t => (t.payins || []).filter(p => p && !p.del);
+/** 들어온 돈 두 목록 합치기(서버 payUnion_와 같음) — id마다 나중 ts, 지운 것도 남김 */
+function payUnion(a, b) { const m = {}, order = []; [].concat(a || [], b || []).forEach(p => { if (!p || !p.id) return; if (!(p.id in m)) order.push(p.id); if (!m[p.id] || (Number(p.ts) || 0) >= (Number(m[p.id].ts) || 0)) m[p.id] = p; }); return order.map(k => m[k]); }
 /** 어른(부부와 함께 「나머지」를 내는 쪽) — 부부 + 가족 목록의 관계가 할머니·할아버지·부모님 등인 사람(대가족 여행에서 조부모가 「자녀 몫」으로 잡히던 것, 2026-11-29) */
 const ADULT_RE = /할머니|할아버지|할매|할배|외할|어머니|아버지|어머님|아버님|장인|장모|시어머니|시아버지|부모|이모|삼촌|고모|외삼촌|큰아빠|큰엄마|작은아빠|작은엄마/;
 const isAdult = m => COUPLE.includes(m) || ADULT_RE.test(((fam(m) || {}).role) || '');
@@ -1779,10 +1783,10 @@ function payinEdit(t, id) {
   const kids = kidsOf(t), list = payinsOf(t), cur = list.find(p => p.id === id);
   if (!kids.length) return toast('이 여행에는 자녀가 없어요');
   const rec = cur ? Object.assign({}, cur) : { who: kids[0], date: today(), amt: '' };
-  const save = arr => put('trips', Object.assign({}, t, { payins: arr }));
+  const save = arr => put('trips', Object.assign({}, D.trips[t.id] || t, { payins: payUnion((D.trips[t.id] || t).payins, arr) })); // 지금 기록 위에 합쳐 저장(2026-11-29)
   form(cur ? '들어온 돈 고치기' : '자녀가 낸 돈 적기', [{ k: 'who', label: '누가 냈나', type: 'opts', options: kids }, { k: 'amt', label: '금액 (원)', type: 'number', huge: 1, ph: '예: 148,299' }, { k: 'date', label: '날짜', type: 'date', half: 1 }, { k: 'memo', label: '메모', ph: '예: 남은 몫', half: 1 }],
-    rec, vals => { const v = { id: cur ? cur.id : 'pi' + Date.now().toString(36), who: vals.who, amt: Number(vals.amt) || 0, date: vals.date || today(), memo: vals.memo || '', ts: Date.now(), by: ME || '' }; if (!v.amt) return toast('금액을 넣어 주세요'); save(list.filter(p => p.id !== v.id).concat([v])); closeSheet(); toast('들어온 돈을 적었어요'); },
-    cur ? () => { save(list.filter(p => p.id !== cur.id)); closeSheet(); toast('지웠어요'); } : null);
+    rec, vals => { const v = { id: cur ? cur.id : 'pi' + Date.now().toString(36), who: vals.who, amt: Number(vals.amt) || 0, date: vals.date || today(), memo: vals.memo || '', ts: Date.now(), by: ME || '' }; if (!v.amt) return toast('금액을 넣어 주세요'); save([v]); closeSheet(); toast('들어온 돈을 적었어요'); },
+    cur ? () => { const back = Object.assign({}, cur); save([Object.assign({}, cur, { del: true, ts: Date.now() })]); closeSheet(); toast('지웠어요', () => save([Object.assign({}, back, { ts: Date.now() })])); } : null); // 지운 표시(묘비)로 — 다른 휴대폰과 합칠 때 되살아나지 않게, 되돌리기 있음
 }
 /* 경비 맨 위 — 예산 · 쓴 돈 · 남은 예산을 크게 나눠 보여 줌(팀장님 2026-11-26 「쓴 돈과 남은 예산이 총액에 비해 너무 작아」)
    쓴 돈 = 여행 전 미리 낸 돈(출발일 앞 날짜) + 여행 중 쓴 돈 · 막대는 예산을 세 칸(미리 낸 돈·여행 중·남음)으로 */
@@ -2365,7 +2369,7 @@ function prepBoard(t, tabs, inTab) {
   return '<div class="prep-board">' + tabs.map(([k, n]) => {
     const l = inTab(k), d = l.filter(c => c.done).length, owner = k.startsWith('p:') ? k.slice(2) : '';
     const groups = {}; l.forEach(c => (groups[c.cat || '기타'] = groups[c.cat || '기타'] || []).push(c));
-    const body = !l.length ? (owner ? '<button class="btn pri pb-kit" data-act="prep-kit" data-v="' + esc(owner) + '">' + ic('plus') + '기본 준비물 넣기</button>' : '<div class="muted small">아직 없어요</div>')
+    const body = !l.length ? (owner ? '<button class="btn pri pb-kit" data-act="prep-kit" data-v="' + esc(owner) + '">' + ic('plus') + '기본 준비물 넣기</button>' : '<button class="btn pri pb-kit" data-act="prep-kit2" data-v="' + k + '">' + ic('plus') + '기본 목록 넣기</button>')
       : Object.keys(groups).sort((a, b) => (ORDER.indexOf(a) + 99 * (ORDER.indexOf(a) < 0)) - (ORDER.indexOf(b) + 99 * (ORDER.indexOf(b) < 0))).map(g => '<div class="pb-cat">' + esc(g) + '</div>' +
         groups[g].sort((a, b) => (a.done - b.done) || a.ts - b.ts).map(c => '<div class="pb-row ' + (c.done ? 'done' : '') + '"><button class="chk sm ' + (c.done ? 'on' : '') + '" data-act="check-done" data-v="' + esc(c.id) + '" aria-label="끝 표시">' + (c.done ? ic('check') : '') + '</button><button class="pb-t" data-act="check-edit" data-v="' + esc(c.id) + '" title="' + esc(c.memo || '') + '">' + esc(c.text) + (c.who && !owner ? ' <span class="pill">' + esc(whoName(c.who)) + '</span>' : '') + '</button></div>').join('')).join('');
     return '<section class="pb-col"><header>' + (owner ? av(owner, 26) : ib(k === 'todo' ? 'check' : 'bag', 'var(--mint)', 1)) + '<b>' + esc(n) + '</b><span class="num">' + d + '/' + l.length + '</span><button class="pb-add" data-act="prep-add" data-v="' + esc(k) + '" aria-label="' + esc(n) + '에 더하기">' + ic('plus') + '</button></header>' +
@@ -2387,6 +2391,20 @@ function personalKit(t) {
     out && ['서류', '내 여권 (가방 속 정해진 자리)'], out && ['전자기기', 'eSIM·유심 설치 확인']
   ].filter(Boolean);
 }
+/** 할 일 · 함께 챙길 짐 기본 목록 — 나라(해외/국내)·차 여행·계절에 맞게(빈 칸엔 「아직 없어요」뿐이던 것, 2026-11-29) */
+function sharedKit(t, kind) {
+  const out = abroad(t), jp = t.country === 'JP', car = !!t.drive, m = +String(t.start || '').slice(5, 7), cold = [11, 12, 1, 2, 3].includes(m), hot = [6, 7, 8].includes(m), fly = flights(t).length > 0;
+  if (kind === 'todo') return [
+    out && ['서류', '여권 유효기간 확인 (6개월 넘게 남았나)'], out && ['서류', '여행자보험 가입'], jp && ['서류', 'Visit Japan Web 등록 (입국 QR)'], !out && fly && ['서류', '신분증 챙기기 (국내선 탑승)'],
+    ['예약', fly ? '항공권 예약' : car ? '렌터카·차 준비' : '가는 교통편 예약'], ['예약', '숙소 예약'], out && ['예약', 'eSIM·유심·로밍 정하기'], out && ['예약', '환전·트래블카드 충전'],
+    fly && ['예약', '공항 가는 길 (주차 예약·리무진)'], car && ['출발 전', '차 점검 (기름·타이어·와이퍼)'], car && ['출발 전', '하이패스 카드 잔액'],
+    ['출발 전', '집 가스·창문·전기 확인'], ['출발 전', '음식물 쓰레기 버리기'], fly && ['출발 전', '온라인 체크인 (보통 하루 전)'],
+    out && ['돌아올 때', '면세품·영수증 따로 챙기기'], out && ['돌아올 때', '남은 현지 돈 쓰기'], ['돌아올 때', '숙소 체크아웃 시간 확인']].filter(Boolean);
+  return [
+    ['건강', '상비약 (해열제·소화제·밴드·멀미약)'], ['전자기기', '보조배터리 (기내 가방에)'], ['전자기기', '멀티 충전기'], jp && ['전자기기', '돼지코 어댑터 (일본은 11자 A형)'], out && !jp && ['전자기기', '여행 나라 플러그 어댑터'],
+    ['기타', '물티슈·휴지'], ['기타', '지퍼백·비닐봉투'], ['기타', '접는 우산'], out && ['돈', '현지 돈 조금 (현금만 받는 곳)'], ['돈', '카드 두 장 (하나는 예비)'],
+    cold && ['기타', '핫팩'], hot && ['기타', '선크림·모기 기피제'], car && ['전자기기', '차량 충전기·거치대'], car && ['기타', '차에서 먹을 물·간식']].filter(Boolean);
+}
 function prepPage(t) {
   const ck = live('checks', t.id), mem = t.members || [];
   const done = ck.filter(c => c.done).length, p = ck.length ? Math.round(done / ck.length * 100) : 0;
@@ -2402,7 +2420,7 @@ function prepPage(t) {
   const hint = { todo: '떠나기 전에 해 둘 일 — 서류·예약·집 정리·돌아올 때 챙길 것', common: '가족이 함께 쓰는 짐 — 맡은 사람을 정해 두면 겹치지 않아요' }[cur] || (owner === ME ? '내 가방에 넣을 것 — 넣었으면 눌러서 체크해요' : esc(owner) + ' 님 가방 — 아이 가방은 부모님이 함께 확인해 주세요');
   h += '<div class="prep-head"><span class="muted small">' + hint + '</span><button class="linkbtn" data-act="check-new">＋ 더하기</button></div>';
   if (!list.length) {
-    h += '<div class="card empty">' + (owner ? '<b>' + esc(whoName(owner)) + ' 가방이 비어 있어요</b>여행 계절·일수에 맞춘 기본 목록(' + personalKit(t).length + '가지)을 넣고 고쳐 써요.<button class="btn pri" style="margin-top:10px" data-act="prep-kit" data-v="' + esc(owner) + '">' + ic('plus') + '기본 개인 준비물 넣기</button>' : '아직 없어요') + '</div>';
+    h += '<div class="card empty">' + (owner ? '<b>' + (owner === ME ? '내' : esc(whoName(owner))) + ' 가방이 비어 있어요</b>여행 계절·일수에 맞춘 기본 목록(' + personalKit(t).length + '가지)을 넣고 고쳐 써요.<button class="btn pri" style="margin-top:10px" data-act="prep-kit" data-v="' + esc(owner) + '">' + ic('plus') + '기본 개인 준비물 넣기</button>' : '<b>' + (cur === 'todo' ? '할 일' : '함께 챙길 짐') + '이 비어 있어요</b>' + (abroad(t) ? '해외' : '국내') + (t.drive ? ' · 차' : '') + ' 여행에 맞춘 기본 목록(' + sharedKit(t, cur).length + '가지)을 넣고 고쳐 써요.<button class="btn pri" style="margin-top:10px" data-act="prep-kit2" data-v="' + cur + '">' + ic('plus') + '기본 목록 넣기</button>') + '</div>';
     return h;
   }
   const groups = {};
@@ -2533,7 +2551,7 @@ function bookTab(t) {
   const wx = tripWx(t), known = wx.filter(x => x.max != null);
   const avgMax = known.length ? Math.round(known.reduce((s, x) => s + x.max, 0) / known.length) : null, avgMin = known.length ? Math.round(known.reduce((s, x) => s + x.min, 0) / known.length) : null;
   const recs = live('recs', t.id);
-  const SECS = [['sos', '🆘', '비상 연락'], ['docs', '🛂', '여권·서류'], ['wx', '🌤️', '날씨와 옷차림'], ['talk', '🗣️', '꼭 쓰는 말'], ['caution', '⚠️', '현지 주의할 점'], ['culture', '🎌', '알아 둘 문화'], ['money', '💱', '돈·환율'], ['basic', '🔌', '기본 정보'], ['spots', '⭐', '가 볼 곳 미리 공부'], ['tips', '💡', '여행 팁']];
+  const SECS = [['sos', '🆘', '비상 연락'], ['docs', '🛂', '여권·서류'], ['wx', '🌤️', '날씨와 옷차림'], ['talk', '🗣️', '꼭 쓰는 말'], ['caution', '⚠️', '현지 주의할 점'], ['culture', '🎌', '알아 둘 문화'], ['money', '💱', '돈·환율'], ['basic', '🔌', '기본 정보'], ['spots', '⭐', '가 볼 곳 미리 공부'], ['tips', '💡', '여행 팁']].filter(([k]) => abroad(t) || !['docs', 'talk', 'culture', 'money'].includes(k) && (k !== 'caution' || ((typeof GUIDE !== 'undefined' && GUIDE.CAUTION) || {})[t.country])); // 국내 여행엔 여권·말·문화·환율을 빼고 짧게(2026-11-29)
   const readN = SECS.filter(([k]) => bookRead(t, k)).length;
   const HEAD_ART = { sos: 'sos-cover', talk: 'phrase-cover', docs: 'pass-cover', wx: 'wx-partly', caution: 'bk-caution', culture: 'bk-culture', money: 'bk-money', basic: 'bk-plug', spots: 'bk-spot', tips: 'bk-tip' };
   const head = (k, e, n) => '<div class="sec book-sec" id="bk_' + k + '"><div class="sec-h"><h3 class="ih">' + (HEAD_ART[k] ? '<img class="h-art" src="img/' + HEAD_ART[k] + '.webp" alt="">' : e) + ' ' + n + '</h3><button class="readchk ' + (bookRead(t, k) ? 'on' : '') + '" data-act="book-read" data-v="' + k + '">' + (bookRead(t, k) ? '✓ 읽었어요' : '읽었어요') + '</button></div>';
@@ -2551,14 +2569,14 @@ function bookTab(t) {
     '<div><span>카드를 잃어버렸을 때</span><b><small>카드사 앱 → 분실 신고 (해외에서도 24시간) · 트래블카드는 앱에서 바로 잠그기</small></b></div>' +
     '<div><span>가족 모임 장소 (길을 잃으면)</span><b>' + esc(meetOf(t)) + '</b></div></div><div class="muted small" style="margin-top:8px">전화번호를 누르면 바로 걸려요. 해외에서 한국 번호로 걸 땐 요금이 붙어요.</div></div></div>';
   // 서류
-  h += head('docs', '🛂', '여권·서류') + '<div class="stack"><button class="alert" style="--cc:var(--sky)" data-act="tab" data-v="passport"><img class="alert-art" src="img/pass-cover.webp" alt=""><span><b>가족 여권 정보</b><span>여권 사진을 고르면 번호·만료일이 저절로 적혀요 (드라이브 「여권」 폴더에만 보관)</span></span></button>' +
+  if (abroad(t)) h += head('docs', '🛂', '여권·서류') + '<div class="stack"><button class="alert" style="--cc:var(--sky)" data-act="tab" data-v="passport"><img class="alert-art" src="img/pass-cover.webp" alt=""><span><b>가족 여권 정보</b><span>여권 사진을 고르면 번호·만료일이 저절로 적혀요 (드라이브 「여권」 폴더에만 보관)</span></span></button>' +
     '<button class="alert" style="--cc:var(--mint)" data-act="tab" data-v="wallet">' + pic(['ticket', 'var(--mint)', 'ticket'], 44) + '<span><b>티켓 지갑</b><span>항공권·숙소·티켓·주차 예약</span></span></button></div></div>';
   // 날씨·코디
   h += head('wx', '🌤️', '날씨와 옷차림') + '<div class="card"><div class="between"><b>' + (known.length ? '여행 날 낮 ' + avgMax + '° · 아침 ' + avgMin + '°' : longAgo(t) ? '다녀온 여행이라 날씨는 쉬어요' : '날씨를 불러오는 중') + '</b><button class="linkbtn" data-act="tab" data-v="weather">날짜·시간별 ›</button></div>' +
     (known.length && !known.every(x => x.real) ? '<div class="muted small">지난 몇 해 같은 날의 평균이에요. 실제 예보는 출발 16일 전부터 바뀌어요.</div>' : '') +
     outfitBlock(t, avgMax, avgMin, known.length && known.reduce((q, x) => q + (x.rainP || 0), 0) / known.length > 45) + '</div></div>';
   // 말
-  h += head('talk', '🗣️', '꼭 쓰는 말 · ' + ph.lang) + '<button class="alert" style="--cc:var(--sky);margin-bottom:10px" data-act="tr-open"><span class="ib" style="--cc:var(--sky)">🗣️</span><span><b>번역기 · 사진 번역</b><span>하고 싶은 말을 바로 옮기고, 메뉴판·성분표·안내판은 찍어서 읽어요</span></span></button><div class="muted small" style="margin:-4px 2px 8px">한글로 읽는 법이 함께 있어요. 카드를 누르면 뜻이 보여요. 소리 단추를 누르면 현지 말소리로 들려줘요. 외운 것은 ✓</div>' + ph.groups.map(([gname, list]) =>
+  if (abroad(t)) h += head('talk', '🗣️', '꼭 쓰는 말 · ' + ph.lang) + '<button class="alert" style="--cc:var(--sky);margin-bottom:10px" data-act="tr-open"><span class="ib" style="--cc:var(--sky)">🗣️</span><span><b>번역기 · 사진 번역</b><span>하고 싶은 말을 바로 옮기고, 메뉴판·성분표·안내판은 찍어서 읽어요</span></span></button><div class="muted small" style="margin:-4px 2px 8px">한글로 읽는 법이 함께 있어요. 카드를 누르면 뜻이 보여요. 소리 단추를 누르면 현지 말소리로 들려줘요. 외운 것은 ✓</div>' + ph.groups.map(([gname, list]) =>
     '<div class="card" style="margin-bottom:10px"><b>' + esc(gname) + '</b><div class="phrases">' + list.map((p, i) => { const k = 'ph.' + gname + '.' + i, got = !!LS.get(BKEY(t, k), false);
       return '<div class="phrase' + (got ? ' got' : '') + '"><button class="ph-face" data-act="flip"><span class="jp" lang="' + ({ JP: 'ja', TW: 'zh-TW', CN: 'zh-CN', VN: 'vi', TH: 'th' }[t.country] || 'en') + '">' + esc(p[0]) + '</span><span class="ko">' + esc(p[1]) + '</span><span class="mean">' + esc(p[2]) + '</span></button><button class="ph-say" data-act="ph-say" data-v="' + esc(String(p[0]).replace(/〇〇/g, '').replace(/\s*\/\s*/g, '、')) + '" data-l="' + esc((TR_LANG[cc0] || TR_LANG.US)[2]) + '" aria-label="소리로 듣기">' + ic('speaker') + '</button><button class="ph-got" data-act="phrase-got" data-v="' + esc(k) + '" aria-label="외웠어요">' + (got ? '✓' : '') + '</button></div>'; }).join('') + '</div></div>').join('') + '</div>';
   // 주의할 점
@@ -2566,11 +2584,11 @@ function bookTab(t) {
   if (cau.length) {
     const grp = {}; cau.forEach(x => (grp[x[0]] = grp[x[0]] || []).push(x));
     h += head('caution', '⚠️', '현지 주의할 점') + Object.keys(grp).map(g => '<div class="card caution" style="margin-bottom:10px"><b class="cau-g">' + esc(g) + '</b>' + grp[g].map(([, e, a, b]) => '<div class="cau"><span class="cau-e">' + e + '</span><div><b>' + esc(a) + '</b><span>' + esc(b) + '</span></div></div>').join('') + '</div>').join('') + '</div>';
-  } else h += head('caution', '⚠️', '현지 주의할 점') + '<div class="card muted">이 나라 자료는 아직 없어요. 「여행 팁」에 직접 모아 주세요.</div></div>';
+  } else if (abroad(t)) h += head('caution', '⚠️', '현지 주의할 점') + '<div class="card muted">이 나라 자료는 아직 없어요. 「여행 팁」에 직접 모아 주세요.</div></div>';
   // 문화
-  h += head('culture', '🎌', '알아 둘 문화') + (cul.length ? '<div class="stack">' + cul.map(([a, b]) => '<div class="card"><b>' + esc(a) + '</b><p style="margin:6px 0 0">' + esc(b) + '</p></div>').join('') + '</div>' : '<div class="card muted">이 나라 자료는 아직 없어요. 「여행 팁」에 직접 모아 주세요.</div>') + '</div>';
+  if (abroad(t)) h += head('culture', '🎌', '알아 둘 문화') + (cul.length ? '<div class="stack">' + cul.map(([a, b]) => '<div class="card"><b>' + esc(a) + '</b><p style="margin:6px 0 0">' + esc(b) + '</p></div>').join('') + '</div>' : '<div class="card muted">이 나라 자료는 아직 없어요. 「여행 팁」에 직접 모아 주세요.</div>') + '</div>';
   // 돈
-  h += head('money', '💱', '돈·환율') + (t.cur && t.cur !== 'KRW' ? infoCards(t, true, 'fx') : '<div class="card muted">원화로 쓰는 여행이에요</div>') + '<div class="card" style="margin-top:10px"><div class="facts"><div><span>현금</span><b>현금만 받는 가게에 대비해 조금 챙겨요</b></div><div><span>카드</span><b>해외 결제 수수료가 적은 카드·트래블카드</b></div></div></div></div>';
+  if (abroad(t)) h += head('money', '💱', '돈·환율') + (t.cur && t.cur !== 'KRW' ? infoCards(t, true, 'fx') : '<div class="card muted">원화로 쓰는 여행이에요</div>') + '<div class="card" style="margin-top:10px"><div class="facts"><div><span>현금</span><b>현금만 받는 가게에 대비해 조금 챙겨요</b></div><div><span>카드</span><b>해외 결제 수수료가 적은 카드·트래블카드</b></div></div></div></div>';
   // 기본
   h += head('basic', '🔌', '기본 정보') + (c ? '<div class="card"><div class="facts">' + [['나라', c.f + ' ' + c.n], ['돈', unit(c.cur) + ' (' + c.cur + ')'], ['시차', c.tz], ['전기', c.volt], ['팁', c.tip], ['참고', c.etc]].filter(x => x[1]).map(x => '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>').join('') + '</div></div>' : '<div class="card muted">여행 정보 고치기에서 나라를 골라 주세요</div>') + '</div>';
   // 가 볼 곳
@@ -3098,7 +3116,7 @@ function editRec(kind, t, rec, opts) {
     if (ph && ph.thumb) out.thumb = ph.thumb;
     delete out.photo;
     const saved = put(c, out);
-    if (ph && ph.upload) attachUpload(c, saved.id, ph.upload);
+    if (ph && ph.upload) attachUpload(c, saved.id, ph.upload, ph);
     // 손으로 넣은 일정에도 좌표를 저절로(동선 지도·그 자리 날씨·길찾기가 비던 것, 시뮬레이션 2026-11-29) — 장소가 바뀌었거나 좌표가 없을 때만
     if (kind === 'item' && (saved.place || saved.addr) && (saved.lat == null || (cur && ('place' in mine || 'addr' in mine)))) { const q = saved.place || saved.addr; if (saved.geoq !== q) setTimeout(() => geoFill([{ r: Object.assign({}, saved, { geoq: '' }), q, c: 'items', t }]).then(() => { if (D.items[saved.id] && D.items[saved.id].lat != null) render(); }), 300); }
     closeSheet();
@@ -3107,10 +3125,27 @@ function editRec(kind, t, rec, opts) {
   }, isNew ? null : () => { remove(c, rec.id, TITLE[kind]); closeSheet(); }, Object.assign({ attach: !!photoKinds[kind], geo: kind === 'park' }, opts));
 }
 /** 사진 원본이 드라이브에 올라가면 기록에 링크를 붙임 */
-function attachUpload(c, id, upload) {
+function attachUpload(c, id, upload, ph) {
   upload.then(r => { const cur = D[c][id]; if (cur && r && r.url) put(c, Object.assign({}, cur, { photoUrl: r.url, photoId: r.id }), true); })
-    .catch(() => toast('사진 원본은 다음에 다시 올릴게요'));
+    .catch(async () => { // 못 올린 원본은 이 휴대폰에 두었다가 인터넷이 되면 다시(전엔 작은 사진만 남던 것, 시뮬레이션 2026-11-29)
+      const key = 'up:' + c + ':' + id, ok = ph && ph.b64 && await tkPut(key, { c, id, b64: ph.b64, name: ph.name || '' });
+      if (ok) { const q = LS.get('upq', []); if (!q.includes(key)) LS.set('upq', q.concat([key])); }
+      toast('사진 원본은 인터넷이 되면 다시 올릴게요'); });
 }
+let UP_BUSY = false;
+async function photoRetry() {
+  const q = LS.get('upq', []); if (UP_BUSY || !q.length || !navigator.onLine || !PASS) return;
+  UP_BUSY = true;
+  try {
+    for (const key of q.slice()) {
+      const x = await tkGet(key); let done = !x || !x.b64;
+      if (!done) { const cur = D[x.c] && D[x.c][x.id]; if (!cur || cur.del || cur.photoUrl) done = true; else try { const r = await call('photo', x.b64, 'image/jpeg', x.name); if (r && r.url) { const c2 = D[x.c][x.id]; if (c2) put(x.c, Object.assign({}, c2, { photoUrl: r.url, photoId: r.id }), true); done = true; } } catch (e) { break; } }
+      if (done) { await tkPut(key, null); LS.set('upq', LS.get('upq', []).filter(k => k !== key)); }
+    }
+  } finally { UP_BUSY = false; }
+}
+window.addEventListener('online', () => setTimeout(photoRetry, 4000));
+setTimeout(photoRetry, 8000);
 function offerPlan(t, b) {
   openSheet('<h2>일정에도 넣을까요?</h2><p class="muted">' + esc(md(b.date)) + ' ' + esc(b.time || '') + ' 「' + esc(b.title) + '」</p><div class="sheet-acts"><button class="btn" data-act="sheet-close">아니요</button><button class="btn pri" id="opgo">일정에 넣기</button></div>',
     el => el.querySelector('#opgo').onclick = () => { put('items', { id: uid('i'), trip: t.id, date: b.date, time: b.time || '', title: b.title, cat: b.kind === '항공' ? '이동' : '관광', place: b.place || '', cost: 0, memo: b.code ? '예약번호 ' + b.code : '', done: false }); closeSheet(); toast('일정에 넣었어요'); });
@@ -3156,7 +3191,7 @@ async function preparePhoto(file, name) {
   const b64 = full.split(',')[1];
   const upload = call('photo', b64, 'image/jpeg', name);
   upload.catch(() => {});
-  return { b64, thumb, upload };
+  return { b64, thumb, upload, name };
 }
 const KIND_NAME = { receipt: '영수증', booking: '예약 화면', parking: '주차 위치' };
 async function readFlow(kind, file) {
@@ -3313,6 +3348,7 @@ document.addEventListener('click', e => {
     'check-new': () => { const k = UI.prepTab || ''; editRec('check', t, { cat: k === 'todo' ? '출발 전' : k.startsWith('p:') ? '옷' : '기타', who: '', owner: k.startsWith('p:') ? k.slice(2) : '' }); },
     'prep-tab': () => { UI.prepTab = v; render(); },
     'prep-add': () => { UI.prepTab = v; A['check-new'](); },
+    'prep-kit2': () => { const have = new Set(live('checks', t.id).map(c => c.text)), add = sharedKit(t, v).filter(([, x]) => !have.has(x)); add.forEach(([cat, text]) => put('checks', { id: uid('c'), trip: t.id, text, cat, who: '', owner: '', done: false }, true)); render(); toast((v === 'todo' ? '할 일' : '함께 챙길 짐') + ' ' + add.length + '가지를 넣었어요'); },
     'prep-kit': () => { personalKit(t).forEach(([cat, text]) => put('checks', { id: uid('c'), trip: t.id, text, cat, who: '', owner: v, done: false }, true)); render(); toast(whoName(v) + ' 가방에 ' + personalKit(t).length + '가지를 넣었어요'); },
     'check-edit': () => editRec('check', t, D.checks[v]),
     'check-done': () => { const c = D.checks[v]; buzz(); put('checks', Object.assign({}, c, { done: !c.done })); const ck = live('checks', c.trip); if (!c.done && ck.every(x => x.done)) { confetti(); toast('준비 끝! 가방만 들면 돼요'); } },
@@ -3357,7 +3393,7 @@ document.addEventListener('click', e => {
     'who-again': () => { ME = ''; LS.del('me'); closeSheet(); render(); },
     eco: () => { const on = !ECO(); LS.set('eco', on); ecoApply(); closeSheet(); toast(on ? '절전을 켰어요 — 움직임을 줄이고 서버는 1분에 한 번 물어요' : '절전을 껐어요'); },
     solid: () => { const on = !LS.get('solid', false); LS.set('solid', on); ecoApply(); closeSheet(); toast(on ? '유리 효과를 끄고 선명하게 했어요' : '유리 효과를 다시 켰어요'); },
-    big: () => { const on = !document.documentElement.classList.contains('big'); document.documentElement.classList.toggle('big', on); LS.set('big', on); closeSheet(); toast(on ? '글씨를 크게 했어요' : '글씨를 보통으로 했어요'); },
+    big: () => { const H = document.documentElement, lv = !H.classList.contains('big') ? 1 : !H.classList.contains('bigx') ? 2 : 0; H.classList.toggle('big', lv > 0); H.classList.toggle('bigx', lv === 2); LS.set('big', lv > 0); LS.set('bigx', lv === 2); closeSheet(); render(); toast(['글씨를 보통으로 했어요', '글씨를 크게 했어요', '글씨를 아주 크게 했어요'][lv]); },
     pull: () => { closeSheet(); pull().then(() => toast('새로 받았어요')); },
     logout: () => { if (!el.dataset.armed) { el.dataset.armed = '1'; el.querySelector('span').firstChild.textContent = '한 번 더 누르면 이 기기에서 나가요'; return; } PASS = ''; ME = ''; try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {} try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {} TK_HAVE.clear(); D = empty(); Q = []; closeSheet(); render(); }, // 이 기기에서 나가면 티켓 사진까지 지움(보안 전문가)
     'fam-edit': () => famEdit(), 'pass-edit': () => passEdit(), 'notion-edit': () => notionEdit(), 'ai-edit': () => aiEdit(),
@@ -3710,7 +3746,7 @@ function taxiOpen(t, it) {
 function settings() {
   const big = document.documentElement.classList.contains('big');
   openSheet('<h2>설정</h2><div class="flex" style="margin-bottom:8px">' + av(ME, 44) + '<div><b style="font-size:17px">' + esc(ME) + '</b><div class="muted">이 휴대폰을 쓰는 사람</div></div></div><div class="menu-list">' +
-    '<button data-act="big">' + ib('text', 'var(--coral)', 1) + '<span>글씨 ' + (big ? '보통으로' : '크게') + '<small>지금 ' + (big ? '크게' : '보통') + '</small></span></button>' +
+    '<button data-act="big">' + ib('text', 'var(--coral)', 1) + '<span>글씨 ' + (!big ? '크게' : document.documentElement.classList.contains('bigx') ? '보통으로' : '아주 크게') + '<small>지금 ' + (!big ? '보통' : document.documentElement.classList.contains('bigx') ? '아주 크게' : '크게') + ' · 누를 때마다 보통 → 크게 → 아주 크게</small></span></button>' +
     '<button data-act="solid">' + ib('sun', 'var(--sky)', 1) + '<span>' + (document.documentElement.classList.contains('solid') ? '유리 효과 다시 켜기' : '선명하게 (유리 효과 끄기)') + '<small>' + (document.documentElement.classList.contains('solid') ? '지금 선명하게 보여요' : '글씨가 잘 안 보이면 눌러 주세요') + '</small></span></button>' +
     '<button data-act="eco">' + ib('plug', 'var(--mint)', 1) + '<span>' + (ECO() ? '절전 끄기' : '절전 켜기') + '<small>' + (LS.get('eco', null) == null ? '지금 저절로 — 전지 20% 아래면 켜져요' : ECO() ? '켜 둠 — 움직임·유리 효과를 끄고 덜 물어요' : '꺼 둠') + '</small></span></button>' +
     '<button data-act="who-again">' + ib('users', 'var(--sky)', 1) + '<span>다른 사람으로 바꾸기</span></button>' +
@@ -3782,6 +3818,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.7', d: '2026-11-29', title: '글씨 아주 크게 · 준비물 기본 목록', items: [
+    ['pen', 'var(--coral)', '글씨를 세 단계로', '설정 → 「글씨」를 누를 때마다 보통 → 크게 → 아주 크게로 바뀌어요. 아주 크게에서는 좁은 칸을 한 줄에 하나씩 보여 줘요.'],
+    ['prep', 'var(--mint)', '준비물 기본 목록', '「할 일」·「함께 챙길 짐」이 비어 있으면, 해외·국내·차 여행에 맞춘 기본 목록을 한 번에 넣을 수 있어요. 국내 여행 수첩은 여권·말·환율 칸을 빼서 짧아졌어요.'],
+    ['money', 'var(--sky)', '자녀가 낸 돈이 지워지지 않게', '가족이 같은 때 여행 정보를 고쳐도 「자녀가 낸 돈」 기록이 사라지지 않아요. 지웠을 때 「되돌리기」도 돼요.'],
+    ['camera', 'var(--sun)', '사진 원본 다시 올리기', '인터넷이 약해 사진 원본을 못 올렸으면, 이 휴대폰에 두었다가 인터넷이 되면 저절로 구글 드라이브에 올려요.']] },
   { v: '8.6', d: '2026-11-29', title: '돈·가족 전화·밤늦은 일정', items: [
     ['money', 'var(--mint)', '환율이 바뀌어도 이미 쓴 돈은 그대로', '쓴 돈마다 적을 때의 환율이 함께 남아요. 「오늘 환율로 계산하기」를 눌러도 지난 지출과 정산은 바뀌지 않아요. 「예산 고치기」에서 「우리 예산」을 정해 두면 그 금액이 기준이 돼요.'],
     ['users', 'var(--coral)', '도움 창에 가족 전화', '설정 → 가족 목록에 「이름 / 관계 / 휴대폰」으로 적어 두면, 도움 창 맨 위에서 가족에게 바로 걸 수 있어요. 「길을 잃었어요」 카드에도 가족 번호가 나와요.'],
