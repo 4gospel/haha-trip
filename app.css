@@ -1836,3 +1836,14 @@ html.solid .sheet-back{background:#fff;box-shadow:0 0 0 1.5px rgba(31,42,55,.22)
 .fl-chk input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--coral,#E8613C)}
 @media (max-width:430px){.topbar:has(.sos-top) .sync:not(.bad):not(.wait):not(.stale){font-size:0;gap:0}} /* 도움 단추가 있으면 「구글에 저장됨」은 점만 — 여행 이름이 「오사...」로 잘리던 것 */
 .tk-more button b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 절전 (2026-11-29) */
+html.eco *,html.eco *::before,html.eco *::after{animation:none!important;transition:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* 도움 창 가족 전화 (2026-11-29) */
+.sos-fam{margin:4px 0 12px}.sos-fam>b{display:block;font-size:15px;margin-bottom:6px}
+.sos-fam>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}
+.sos-fam .btn{min-height:52px;justify-content:flex-start;gap:8px;font-size:16px;font-weight:800;text-decoration:none}
+.sos-fam-add{display:block;width:100%;text-align:left;margin:4px 0 12px;padding:10px 12px;border-radius:14px;background:var(--fill,#F3F5F8);color:var(--soft);font-size:14px}
+/* 알림이 화면 반 폭에 갇혀 좁고 길게(세로로만 넓게) 나오던 것 — left:50% 고정 칸은 남은 폭(화면 반)까지만 늘어남 → 글 길이만큼, 화면 폭 안에서 넓게 (2026-11-29) */
+.toast{width:max-content;max-width:min(calc(100vw - 32px),480px);display:flex;align-items:center;gap:12px;border-radius:22px;line-height:1.4;text-align:left}
+.toast span{min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+.toast button{flex:none;white-space:nowrap}

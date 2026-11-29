@@ -33,6 +33,12 @@ const persist = () => {
 };
 if (LS.get('big', false)) document.documentElement.classList.add('big');
 if (LS.get('solid', false)) document.documentElement.classList.add('solid'); // 「선명하게」 — 유리 효과 끄기(전문가 의견 2026-11-26)
+/* 절전 — 움직임·유리 효과·1분 다시 그리기를 끄고 서버는 1분에 한 번만 물음. LS eco: true 켬 / false 끔 / 없음 = 전지 20% 아래(충전 안 할 때) 저절로(시뮬레이션 2026-11-29 「전지 8%」) */
+let AUTO_ECO = false;
+const ECO = () => LS.get('eco', null) === true || (LS.get('eco', null) == null && AUTO_ECO);
+function ecoApply() { const on = ECO(); document.documentElement.classList.toggle('eco', on); document.documentElement.classList.toggle('solid', on || LS.get('solid', false)); }
+ecoApply();
+try { navigator.getBattery && navigator.getBattery().then(b => { const chk = () => { const was = AUTO_ECO; AUTO_ECO = b.level <= 0.2 && !b.charging; if (was !== AUTO_ECO) { ecoApply(); if (AUTO_ECO && LS.get('eco', null) == null) toast('전지가 ' + Math.round(b.level * 100) + '%라 절전으로 바꿨어요'); } }; b.addEventListener('levelchange', chk); b.addEventListener('chargingchange', chk); chk(); }).catch(() => {}); } catch (e) {}
 
 /* ---------- 작은 도구 ---------- */
 const $ = s => document.querySelector(s);
@@ -44,6 +50,9 @@ const WK = '일월화수목금토';
 const pd = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
 const ymd = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
 const today = () => ymd(new Date());
+/** 여행 하루 — 새벽 0~4시는 아직 전날(스파월드 뒤 택시·그믐밤처럼 자정을 넘긴 일정이 「지금 · 다음」에서 사라지던 것, 2026-11-29). thm()은 그때 「24:30」처럼 셈 */
+const tday = () => { const d = new Date(); return d.getHours() < 4 ? ymd(new Date(d.getTime() - 864e5)) : ymd(d); };
+const thm = () => { const d = new Date(), h = d.getHours(); return String(h < 4 ? h + 24 : h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const hm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const md = s => { if (!s) return ''; const d = pd(s); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WK[d.getDay()] + ')'; };
 const dayDiff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
@@ -71,6 +80,9 @@ const unit = c => CUR[c] || c || '';
 /* 여행 돈이 아닌 돈(예: 인천 면세 달러)은 저장된 환율, 없으면 대략 값 — 100단위 = 몇 원 */
 const FX_APPROX = { USD: 145000, EUR: 155000, JPY: 930, TWD: 4500, VND: 5.7, THB: 4100, HKD: 18500, CNY: 20000, KRW: 100 };
 const toWon = (t, amt, cur) => { amt = Number(amt) || 0; cur = cur || t.cur || 'KRW'; if (cur === 'KRW') return amt; const r = cur === t.cur ? Number(t.rate) : ((LS.get('fx.' + cur, {}) || {}).rate || FX_APPROX[cur] || Number(t.rate)); return amt * (Number(r) || 0) / 100; };
+/** 쓴 돈 하나의 원화 — 적을 때 환율(s.rate)이 있으면 그것으로(환율을 바꿔도 이미 낸 돈은 그대로, 2026-11-29), 없으면 여행 환율 */
+const spWon = (t, s) => { const c = s.cur || t.cur || 'KRW'; return c !== 'KRW' && Number(s.rate) > 0 ? (Number(s.amount) || 0) * Number(s.rate) / 100 : toWon(t, s.amount, s.cur); };
+const rateNow = (t, c) => { c = c || t.cur || 'KRW'; if (c === 'KRW') return 0; const r = c === t.cur ? Number(t.rate) : ((LS.get('fx.' + c, {}) || {}).rate || FX_APPROX[c]); return Number(r) > 0 ? Math.round(Number(r) * 100) / 100 : 0; };
 const manWon = w => Math.abs(w) >= 10000 ? (Math.round(w / 1000) / 10).toLocaleString('ko-KR') + '만 원' : comma(w) + '원';
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const dirUrl = (q, lat, lng) => 'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=' + encodeURIComponent(lat ? lat + ',' + lng : q);
@@ -100,7 +112,9 @@ function nvRoute(q, lat, lng, mode, from) {
 /* 한국 안의 곳인가 — 좌표·나라·여행 나라로 */
 const isKR = (t, r) => r && r.lat != null ? inKR(r.lat, r.lng) : r && r.cc ? r.cc === 'KR' : r && r.place ? KR_RE.test(r.place) || (!!t && !abroad(t) && !/공항|airport/i.test(r.place) ? true : false) : !!t && !abroad(t);
 /* 길찾기 단추 하나(일정 줄·숙소) — 국내는 네이버, 해외는 구글 */
-const goTo = (t, q, r) => isKR(t, r) ? nvRoute(q, r && r.lat, r && r.lng, 'public') : dirUrl(q);
+/** 차로 다니는 여행(여행 칸 drive, 또는 그 일정의 가는 길이 차) — 국내 길찾기를 자동차로(운전 여행에도 대중교통으로 열리던 것, 2026-11-29) */
+const drives = (t, r) => !!((r && r.go && r.go.t === 'car') || (t && t.drive));
+const goTo = (t, q, r) => isKR(t, r) ? nvRoute(q, r && r.lat, r && r.lng, drives(t, r) ? 'car' : 'public') : drives(t, r) ? dirUrl(q).replace('travelmode=transit', 'travelmode=driving') : dirUrl(q);
 const nvA = (href, cls, inner) => '<a class="' + cls + (/^(nmap|intent):/.test(href) ? ' nvapp' : '') + '" href="' + esc(href) + '"' + (/^https:/.test(href) ? ' target="_blank" rel="noopener"' : '') + '>' + inner + '</a>';
 const safeUrl = u => /^https:\/\//i.test(String(u || '')) ? u : '';
 const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(String(u || '')) ? u : '';
@@ -361,7 +375,7 @@ async function poll(force) {
   if (Q.length) return kick(0);
   try { const r = await call('rev'); if (r !== D.rev) pull(); else { synced(); setStatus('ok'); } } catch (e) { setStatus('bad'); }
 }
-setInterval(() => poll(true), 15000);
+setInterval(() => { if (ECO() && Date.now() - POLL_AT < 60000) return; poll(true); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
 window.addEventListener('online', () => poll(true));
 function relock() { PASS = ''; LS.del('pass'); toast('가족 암호를 다시 넣어 주세요'); render(); }
@@ -740,7 +754,7 @@ function homeView() {
   h += pastHtml(past);
   if (past.length) h += mapHtml('');
   const allDays = trips.reduce((s, t) => s + (t.start <= t0 ? Math.max(0, Math.min(dayDiff(t.start, t.end), dayDiff(t.start, t0)) + 1) : 0), 0);
-  let spent = 0; live('spends').forEach(s => { const t = D.trips[s.trip]; if (t) spent += toWon(t, s.amount, s.cur); });
+  let spent = 0; live('spends').forEach(s => { const t = D.trips[s.trip]; if (t) spent += spWon(t, s); });
   const places = live('places'), plan = allPlan(), vis = live('trips').flatMap(x => visitedOf(x.id));
   h += '<div class="sec"><div class="sec-h"><h3>우리 가족 여행 기록</h3></div>';
   if (!past.length && !allDays && !places.length) h += '<div class="card empty"><div class="art">🧳✨</div><b>첫 여행을 기다리는 중</b>다녀오면 여기에 우리 가족의 여행이 쌓여요.</div>';
@@ -1029,7 +1043,7 @@ const byTime = (a, b) => (a.time || '99:99').localeCompare(b.time || '99:99') ||
 /** 일정 1인 비용 = 그 일정 값 + 「여기까지 가는 길」 차비(교통 일정은 값이 곧 차비라 더하지 않음) — 2026-11-26 차비가 예산에서 빠지던 것 */
 const itemCost = i => i.skip ? 0 : (Number(i.cost) || 0) + (i.cat !== '이동' && i.go && Number(i.go.fare) > 0 ? Number(i.go.fare) : 0);
 function planCost(t) { let s = 0; live('items', t.id).forEach(i => s += toWon(t, itemCost(i))); return s; }
-function spentWon(t, day) { let s = 0; const pre = preSpend(t); live('spends', t.id).forEach(x => { if (!day || (x.date === day && !pre(x))) s += toWon(t, x.amount, x.cur); }); return s; }
+function spentWon(t, day) { let s = 0; const pre = preSpend(t); live('spends', t.id).forEach(x => { if (!day || (x.date === day && !pre(x))) s += spWon(t, x); }); return s; }
 /** 미리 낸 돈(출발 전·보험·여권·예약 값과 같은 결제) — 「오늘 쓴 돈」에서는 뺌(시뮬레이션 2026-11-27) */
 function preSpend(t) { const paidBk = live('bookings', t.id).map(b => Number(b.price) || 0).filter(Boolean); return s => (s.date || '') < t.start || s.cat === '준비' || paidBk.includes(Number(s.amount)); }
 const parkBooking = t => live('bookings', t.id).find(b => b.kind === '주차');
@@ -1066,20 +1080,20 @@ function bookingWarnings(t) {
 /** 다녀온 지 일주일 넘은 여행 — 예보·환율·예약 안내는 쉼 */
 const longAgo = t => t.end < today() && dayDiff(t.end, today()) > 7;
 function todayTab(t) {
-  const ph = phase(t), t0 = today();
+  const ph = phase(t), t0 = tday();
   const c = countryOf(t);
   let h = '<div class="greet">' + nightArt() + greeting() + ' · <b>' + (ph === 'before' ? esc(t.place.split('·')[0].replace(/^일본\s*/, '').trim() || t.title) + '까지 ' + dayDiff(t0, t.start) + '일' : ph === 'after' ? '즐거운 추억이 됐어요' : '여행 ' + (dayDiff(t.start, t0) + 1) + '일째') + '</b></div>';
   h += heroCard(t, ph === 'before' ? '' : 'mini');
-  h += newYearCard(t0, t);
+  h += newYearCard(today(), t);
   h += flightEveCard(t, t0);
-  if (hm() >= '20:00' && !live('notes', t.id).some(n => (n.date || '') === t0 && (n.by === ME || n.owner === ME))) h += '<div class="sec"><button class="alert" style="--cc:var(--pink)" data-act="note-new">' + ib('pen', 'var(--pink)') + '<span><b>📔 오늘 하루 한 줄 남기기</b><span>가장 좋았던 것 하나 · 사진 한 장 — 나중에 「추억」에서 다시 봐요</span></span></button></div>'; // 밤 8시부터, 오늘 일기가 아직 없을 때
+  if (thm() >= '20:00' && !live('notes', t.id).some(n => (n.date || '') === t0 && (n.by === ME || n.owner === ME))) h += '<div class="sec"><button class="alert" style="--cc:var(--pink)" data-act="note-new">' + ib('pen', 'var(--pink)') + '<span><b>📔 오늘 하루 한 줄 남기기</b><span>가장 좋았던 것 하나 · 사진 한 장 — 나중에 「추억」에서 다시 봐요</span></span></button></div>'; // 밤 8시부터, 오늘 일기가 아직 없을 때
   h += tkTodayCard(t);
   if (!longAgo(t)) h += '<div class="sec sos-row"><button class="sos-btn" data-act="sos-go"><span class="sb-ic">' + ic('call') + '</span><span class="sb-tx"><b>도움이 필요해요</b><span>긴급 전화 · 숙소 주소</span></span><span class="sb-go" aria-hidden="true">›</span></button>' + (abroad(t) ? '<button class="sos-tr" data-act="tr-open"><span class="sb-ic">' + ic('mic') + '</span><b>번역기</b></button>' : '') + '</div>';
   // 여행 중: 지금·다음 일정 — 티켓 바로 아래로(시뮬레이션 2026-11-29: 챙길 것·도움·「○년 전 오늘」 아래 1,100px에 있어 한 화면 넘게 내려야 보이던 것)
   let LATER_H = '';
   if (ph !== 'before' && ph !== 'after') {
     const list = live('items', t.id).filter(i => i.date === t0 && !i.skip).sort(byTime);
-    const now = hm(); const next = list.filter(i => !i.done && (i.time || '99') >= now.slice(0, 5));
+    const now = thm(); const next = list.filter(i => !i.done && (i.time || '99') >= now.slice(0, 5));
     const cur = list.filter(i => !i.done && i.time && i.time < now.slice(0, 5)).slice(-1)[0]; // 이미 시작했고 아직 다녀오지 않은 것 = 지금(UX 전문가)
     const show = (cur ? [cur] : []).concat(next.length ? next : list.filter(i => !i.done && i !== cur)).slice(0, 3);
     const mins = s2 => { const m = String(s2 || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
@@ -1095,7 +1109,7 @@ function todayTab(t) {
       LATER_H += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="photo" data-v="receipt">' + ib('receipt', 'var(--coral)') + '<span><b>오늘 쓴 돈 ' + manWon(sp0) + (plan0 ? ' <small class="muted">/ 예산 약 ' + manWon(plan0) + '</small>' : '') + '</b>' +
         (plan0 ? '<span class="day-bar"><i style="width:' + Math.min(100, pc) + '%;' + (pc > 100 ? 'background:var(--warn-ink,#C62A2F)' : '') + '"></i></span><span>' + (pc > 100 ? '예산보다 ' + manWon(sp0 - plan0) + ' 더 썼어요' : '예산의 ' + pc + '% · 영수증을 찍으면 바로 적혀요') + '</span>' : '<span>영수증을 찍으면 바로 적혀요</span>') + '</span></button></div>';
     }
-    const leftHotel = t0 === t.end && (lv => hm() >= ((lv.find(i => i.date === t0 && /^숙소 →/.test(i.title || '')) || {}).time || '10:00'))(live('items', t.id)); // 귀국 날 숙소를 나선 뒤엔 숙소 주소 카드를 감춤(시뮬레이션 2026-11-27)
+    const leftHotel = t0 === t.end && (lv => thm() >= ((lv.find(i => i.date === t0 && /^숙소 →/.test(i.title || '')) || {}).time || '10:00'))(live('items', t.id)); // 귀국 날 숙소를 나선 뒤엔 숙소 주소 카드를 감춤(시뮬레이션 2026-11-27)
     if (hotelOf(t) && !leftHotel) LATER_H += '<div class="sec"><button class="alert" style="--cc:var(--sun)" data-act="taxi"><span class="sc-ic" style="font-size:26px">🚕</span><span><b>택시에 숙소 주소 보여 주기</b><span>' + esc(hotelOf(t).title) + '</span></span></button></div>';
   }
   h += bringCard(t, t0);
@@ -1105,9 +1119,11 @@ function todayTab(t) {
   const warns = bookingWarnings(t);
   const pb = parkBooking(t), pk = lastPark(t);
   // 비행기가 뜨기 전까지만 「차 세웠나요?」(시뮬레이션 2026-11-27: 일본에 내려서도 보이던 것)
-  const fl0 = flights(t).find(b => b.date === t.start), preFly = ph === 'first' && (!fl0 || !fl0.time || hm() < fl0.time);
+  const fl0 = flights(t).find(b => b.date === t.start), preFly = ph === 'first' && (!fl0 || !fl0.time || thm() < fl0.time);
   // 귀국 날·다녀온 뒤: 내 차 먼저
   if ((ph === 'last' || ph === 'after' && dayDiff(t.end, t0) <= 2) && (pb || pk)) h += '<div class="sec">' + carCard(t, true) + '</div>';
+  // 운전 여행: 오늘 차 세운 자리를 아직 안 남겼으면(2026-11-29 — 공항 주차 예약이 있어야만 뜨던 것)
+  if (t.drive && /first|during|last/.test(ph) && !(pk && ymd(new Date(pk.ts)) === today())) h += '<div class="sec"><button class="alert" style="--cc:var(--c-주차)" data-act="photo" data-v="parking">' + ib('camera', 'var(--c-주차)') + '<span><b>🚗 차 세웠나요? 자리를 찍어 두세요</b><span>층·구역 글자나 주변을 찍으면 「내 차 어디?」에 남아요</span></span></button></div>';
   // 출발 날: 주차 위치 찍기
   if (preFly && pb && !pk) h += '<div class="sec"><button class="alert" style="--cc:var(--c-주차)" data-act="photo" data-v="parking">' + ib('camera', 'var(--c-주차)') + '<span><b>차 세웠나요? 기둥을 찍어 두세요</b><span>층·구역 글자를 읽어 「내 차 어디?」에 남겨요</span></span></button></div>';
   // 출발 전: 급한 일
@@ -1714,19 +1730,25 @@ function budgetOf(t) {
   const daily = t.daily != null ? Number(t.daily) : (t.cur === 'KRW' ? 30000 : 3000);
   const C = toWon(t, daily) * n * days;
   const pct = t.reserve != null ? Number(t.reserve) : 10;
-  const D = (B + C) * pct / 100;
-  return { A, B, C, D, total: A + B + C + D, bk, daily, pct, n, days };
+  const D = (B + C) * pct / 100, est = A + B + C + D, cap = Number(t.budgetCap) > 0 ? Number(t.budgetCap) : 0;
+  return { A, B, C, D, est, cap, total: cap || est, bk, daily, pct, n, days }; // cap = 「우리 예산」(정해 두면 그것이 기준, 2026-11-29)
 }
 /* 정산 — 자녀만 낼 몫을 정하고(팀장님), 나머지는 우리 부부가 모두 냄 · 자녀가 먼저 결제한 것(예: 하늘이 숙소)은 그 자녀 몫에서 빠짐 · 들어온 돈은 자녀가 나중에 부부에게 낸 돈 */
 const payinsOf = t => (t.payins || []).filter(p => p && !p.del);
-const kidsOf = t => (t.members || []).filter(m => !COUPLE.includes(m));
+/** 어른(부부와 함께 「나머지」를 내는 쪽) — 부부 + 가족 목록의 관계가 할머니·할아버지·부모님 등인 사람(대가족 여행에서 조부모가 「자녀 몫」으로 잡히던 것, 2026-11-29) */
+const ADULT_RE = /할머니|할아버지|할매|할배|외할|어머니|아버지|어머님|아버님|장인|장모|시어머니|시아버지|부모|이모|삼촌|고모|외삼촌|큰아빠|큰엄마|작은아빠|작은엄마/;
+const isAdult = m => COUPLE.includes(m) || ADULT_RE.test(((fam(m) || {}).role) || '');
+const kidsOf = t => (t.members || []).filter(m => !isAdult(m));
+/** 대신 내 준 개인 지출 — 「개인」인데 몫 주인(s.for)이 낸 사람과 다름 */
+const forOther = s => s.share === '개인' && s.for && s.for !== s.payer;
 function duesCalc(t, sp, mem) {
-  const kids = mem.filter(m => !COUPLE.includes(m)), par = mem.filter(m => COUPLE.includes(m)), dues = t.dues || {};
-  const total = sp.reduce((q, s) => q + toWon(t, s.amount, s.cur), 0);
+  const kids = mem.filter(m => !isAdult(m)), par = mem.filter(m => isAdult(m)), dues = t.dues || {};
+  const total = sp.reduce((q, s) => q + spWon(t, s), 0);
   const paid = {}; mem.forEach(m => paid[m] = 0); let unknown = 0;
-  sp.forEach(s => { const w = toWon(t, s.amount, s.cur); if (s.payer in paid) paid[s.payer] += w; else unknown += w; });
+  sp.forEach(s => { const w = spWon(t, s); if (s.payer in paid) paid[s.payer] += w; else unknown += w; });
+  const extra = {}; kids.forEach(m => extra[m] = 0); sp.filter(forOther).forEach(s => { if (s.for in extra) extra[s.for] += spWon(t, s); }); // 자녀 개인 물건을 엄마가 냈으면 그 자녀 몫에 더함
   const got = {}; kids.forEach(m => got[m] = 0); payinsOf(t).forEach(p => { if (p.who in got) got[p.who] += Number(p.amt) || 0; });
-  const rows = kids.map(m => { const set = Number(dues[m]) > 0, due = Number(dues[m]) || 0; return { m, set, due, paid: paid[m], got: got[m], left: due - paid[m] - got[m] }; });
+  const rows = kids.map(m => { const set = Number(dues[m]) > 0 || extra[m] > 0, due = (Number(dues[m]) || 0) + extra[m]; return { m, set, due, extra: extra[m], paid: paid[m], got: got[m], left: due - paid[m] - got[m] }; });
   const kidDue = rows.reduce((q, r) => q + r.due, 0), gotAll = rows.reduce((q, r) => q + r.got, 0), parPaid = par.reduce((q, m) => q + paid[m], 0);
   const pr = { names: par, due: Math.max(0, total - kidDue), paid: parPaid, got: gotAll };
   pr.left = pr.due - (pr.paid - pr.got);
@@ -1737,7 +1759,7 @@ function duesCard(t, sp, mem) {
   const leftTxt = r => !r.set ? '<span class="muted">몫 미정</span>' : Math.abs(r.left) < 100 ? '<span style="color:var(--ok)">다 냈어요 ✓</span>' : r.left > 0 ? '<span style="color:var(--warn)">더 낼 돈 ' + comma(Math.round(r.left)) + '원</span>' : '<span style="color:var(--ok)">돌려받을 돈 ' + comma(Math.round(-r.left)) + '원</span>';
   let h = '<div class="card dues"><div class="between"><span class="muted">이번 여행에 쓴 돈</span>' + (D.kids.length ? '<button class="linkbtn" data-act="dues-edit">자녀 몫 정하기</button>' : '') + '</div><div class="big-num num">' + manWon(D.total) + '</div>' +
     '<div class="dues-rows">' + D.rows.map(r => '<div class="dues-row">' + av(r.m, 34) + '<div class="dr-b"><div class="between"><b>' + esc(r.m) + '</b><b class="num">' + leftTxt(r) + '</b></div>' +
-      '<div class="dr-n num"><span>낼 몫 <b>' + (r.set ? manWon(r.due) : '<button class="linkbtn" data-act="dues-edit">정하기</button>') + '</b></span><span>먼저 결제 <b>' + manWon(r.paid) + '</b></span><span>들어온 돈 <b>' + manWon(r.got) + '</b></span></div></div></div>').join('') +
+      '<div class="dr-n num"><span>낼 몫 <b>' + (r.set ? manWon(r.due) : '<button class="linkbtn" data-act="dues-edit">정하기</button>') + '</b>' + (r.extra ? ' <small class="muted">(대신 내 준 개인 ' + manWon(r.extra) + ' 포함)</small>' : '') + '</span><span>먼저 결제 <b>' + manWon(r.paid) + '</b></span><span>들어온 돈 <b>' + manWon(r.got) + '</b></span></div></div></div>').join('') +
     (D.pr.names.length ? '<div class="dues-row par"><span class="dr-av">' + D.pr.names.map(n => av(n, 28)).join('') + '</span><div class="dr-b"><div class="between"><b>우리 부부 <span class="pill" style="font-size:11px">나머지 모두</span></b><b class="num">' + manWon(D.pr.due) + '</b></div>' +
       '<div class="dr-n num"><span>결제 <b>' + manWon(D.pr.paid) + '</b></span><span>자녀에게 받은 돈 <b>' + manWon(D.pr.got) + '</b></span>' + (Math.abs(D.pr.left) >= 100 ? '<span>' + (D.pr.left > 0 ? '아직 남은 돈 <b>' : '자녀에게 받을 돈 <b>') + manWon(Math.abs(D.pr.left)) + '</b></span>' : '') + '</div></div></div>' : '') + '</div>' +
     (D.unknown ? '<div class="warnline">낸 사람 미정 ' + manWon(D.unknown) + ' — 위 「누가 냈나」에서 낸 사람을 정해 주세요</div>' : '') +
@@ -1767,13 +1789,13 @@ function payinEdit(t, id) {
 function budgetBoard(t, bg, sp, spent) {
   const paidBk = live('bookings', t.id).map(b => Number(b.price) || 0).filter(Boolean);
   const isPre = s => (s.date || '') < t.start || s.cat === '준비' || paidBk.includes(Number(s.amount)); // 출발 전 날짜 · 보험·여권 · 예약 값과 같은 결제(예: USJ 티켓을 이용일로 적은 것)
-  const pre = sp.filter(isPre).reduce((q, s) => q + toWon(t, s.amount, s.cur), 0), during = spent - pre;
+  const pre = sp.filter(isPre).reduce((q, s) => q + spWon(t, s), 0), during = spent - pre;
   const total = bg.total || 1, left = bg.total - spent, over = left < 0;
   const w = x => Math.max(0, Math.min(100, x / Math.max(total, spent) * 100)).toFixed(1) + '%';
   const pct = Math.round(spent / total * 100);
   const big = x => { const m = String(manWon(x)).match(/^([\d.,]+)\s*(.*)$/); return m ? m[1] + '<em>' + esc(m[2]) + '</em>' : esc(manWon(x)); };
   return '<div class="bud3">' +
-    '<div class="b3-t"><small>예산 · 예상 총액</small><b class="num">' + big(bg.total) + '</b><span>가족 ' + bg.n + '명 · 1인 ' + manWon(bg.total / bg.n) + '</span></div>' +
+    '<div class="b3-t"><small>' + (bg.cap ? '우리 예산' : '예산 · 예상 총액') + '</small><b class="num">' + big(bg.total) + '</b><span>' + (bg.cap ? '예상 ' + manWon(bg.est) + (bg.est > bg.cap ? ' ⚠️' : '') : '가족 ' + bg.n + '명 · 1인 ' + manWon(bg.total / bg.n)) + '</span></div>' +
     '<div class="b3-s"><small>쓴 돈</small><b class="num">' + big(spent) + '</b><span>' + pct + '% 썼어요</span></div>' +
     '<div class="b3-l' + (over ? ' over' : '') + '"><small>' + (over ? '예산 넘음' : '남은 예산') + '</small><b class="num">' + big(Math.abs(left)) + '</b><span>' + (over ? '예산을 고쳐 주세요' : '1인 ' + manWon(left / bg.n)) + '</span></div></div>' +
     '<div class="bud-bar" role="img" aria-label="예산 ' + manWon(bg.total) + ' 가운데 미리 낸 돈 ' + manWon(pre) + ', 여행 중 쓴 돈 ' + manWon(during) + ', 남은 예산 ' + manWon(Math.max(0, left)) + '"><i class="pre" style="width:' + w(pre) + '"></i><i class="dur" style="width:' + w(during) + '"></i></div>' +
@@ -1789,7 +1811,7 @@ function moneyTab(t) {
   let h = '<div class="tabhead th-money"><div><small>' + esc(t.title) + '</small><b>여행 경비</b><span>영수증을 찍으면 금액이 저절로 적혀요</span></div><img class="th-art wide" src="img/wallet-cover.webp" alt=""></div>' +
     '<div class="flex" style="margin:0 0 12px;gap:8px"><button class="btn pri big" style="flex:1" data-act="photo" data-v="receipt">' + ic('camera') + '영수증 찍기</button><button class="btn big" style="flex:1" data-act="spend-new">' + ic('pen') + '직접 적기</button></div>' +
     budgetBoard(t, bg, sp, spent) +
-    '<div class="card budget receipt"><div class="between"><b>예산은 이렇게 셈해요</b><button class="linkbtn" data-act="budget-edit">예산 고치기</button></div><div class="muted small">가족 ' + bg.n + '명 · ' + bg.days + '일 · 1인 ' + manWon(bg.total / bg.n) + ' · 일정을 바꾸면 저절로 다시 계산돼요</div>' +
+    '<div class="card budget receipt"><div class="between"><b>예산은 이렇게 셈해요</b><button class="linkbtn" data-act="budget-edit">예산 고치기</button></div><div class="muted small">가족 ' + bg.n + '명 · ' + bg.days + '일 · 예상 1인 ' + manWon(bg.est / bg.n) + ' · 일정을 바꾸면 저절로 다시 계산돼요' + (bg.cap ? ' · <b>우리 예산 ' + manWon(bg.cap) + '</b>' + (bg.est > bg.cap ? ' — 예상이 ' + manWon(bg.est - bg.cap) + ' 넘어요' : ' — 예상보다 ' + manWon(bg.cap - bg.est) + ' 여유') : '') + '</div>' +
     '<div class="brows">' +
     '<div><span>' + ib('ticket', 'var(--c-관광)', 1) + '예약·결제한 것<small>' + (bg.bk.length ? esc(bg.bk.map(b => b.kind).join('·')) : '예약 금액을 넣으면 더해져요') + '</small></span><b class="num">' + manWon(bg.A) + '</b></div>' +
     '<div><span>' + ib('plan', 'var(--c-이동)', 1) + '일정 비용<small>일정 ' + live('items', t.id).filter(i => itemCost(i)).length + '개의 1인 비용(차비 포함) × ' + bg.n + '명</small></span><b class="num">' + manWon(bg.B) + '</b></div>' +
@@ -1797,7 +1819,7 @@ function moneyTab(t) {
     '<div><span>' + ib('sos', 'var(--c-기타)', 1) + '예비비<small>일정·여유의 ' + bg.pct + '%</small></span><b class="num">' + manWon(bg.D) + '</b></div></div></div>';
   // 누가 냈나
   const paid = {}; mem.forEach(m => paid[m] = 0); let unknown = 0;
-  sp.forEach(s => { const w = toWon(t, s.amount, s.cur); if (s.payer && s.payer in paid) paid[s.payer] += w; else unknown += w; });
+  sp.forEach(s => { const w = spWon(t, s); if (s.payer && s.payer in paid) paid[s.payer] += w; else unknown += w; });
   // 부부(임요한·장보정)는 함께 내니 한 줄로 묶음(팀장님 2026-11-26)
   const cp = mem.filter(m => COUPLE.includes(m));
   const groups = (cp.length > 1 ? [{ key: 'couple', name: '부부', sub: cp.join(' · '), amt: cp.reduce((q, m) => q + paid[m], 0), avs: cp.map(m => av(m, 30)).join(''), col: 'var(--coral)' }] : [])
@@ -1807,16 +1829,16 @@ function moneyTab(t) {
     groups.map(g => '<div class="payrow' + (g.key === 'couple' ? ' couple' : '') + '"><span class="pr-avs">' + g.avs + '</span><div class="pr-body"><div class="between"><b>' + esc(g.name) + (g.sub ? ' <small class="muted">' + esc(g.sub) + '</small>' : '') + '</b><b class="num">' + manWon(g.amt) + '</b></div><div class="bar" style="--cc:' + g.col + '"><i style="width:' + Math.round(g.amt / maxP * 100) + '%"></i></div></div></div>').join('') +
     (unknown ? '<button class="payrow" style="width:100%;text-align:left" data-act="filter-unknown"><span class="av" style="background:var(--faint)">?</span><div class="pr-body"><div class="between"><b>낸 사람 미정</b><b class="num">' + manWon(unknown) + '</b></div><div class="muted small">눌러서 낸 사람을 정해 주세요</div></div></button>' : '') + '</div>';
   // 결제 수단
-  const byPay = {}; sp.forEach(s => { const k = s.pay || '정하지 않음'; byPay[k] = (byPay[k] || 0) + toWon(t, s.amount, s.cur); });
+  const byPay = {}; sp.forEach(s => { const k = s.pay || '정하지 않음'; byPay[k] = (byPay[k] || 0) + spWon(t, s); });
   if (sp.length) h += '<div class="paychips">' + Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<span class="pill">' + (PAY_IC[k] || '•') + ' ' + esc(k) + ' <b class="num">' + manWon(v) + '</b></span>').join('') + '</div>';
   h += '</div>';
   // 정산 — 1/n이 아니라 「각자 낼 몫」: 몫은 팀장님이 정하고, 지갑 주인(기본 임요한)의 몫은 나머지 · 들어온 돈(자녀가 나중에 낸 돈)은 따로 적음
   h += '<div class="sec"><img class="settle-art" src="img/settle-family.webp" alt=""><div class="sec-h"><h3 class="ih">' + ib('money', 'var(--mint)', 1) + '정산</h3></div><div class="seg" style="margin-bottom:10px"><button class="' + (!split ? 'on' : '') + '" data-act="split" data-v="one">한 지갑 (정산 안 함)</button><button class="' + (split ? 'on' : '') + '" data-act="split" data-v="split">자녀 몫 정산</button></div>';
   if (!split) h += '<div class="card muted">가족 공동 지갑으로 써요. 위 「누가 냈나」에서 누가 결제했는지만 봐요. 자녀가 낼 몫을 정하려면 「자녀 몫 정산」을 눌러요.</div>';
-  else h += duesCard(t, shared, mem); // 개인 지출은 정산에서 빼요(프로그램 전문가)
+  else h += duesCard(t, sp.filter(s => s.share !== '개인' || forOther(s)), mem); // 개인 지출은 정산에서 빼요(프로그램 전문가) — 다만 대신 내 준 개인 지출은 넣음(2026-11-29)
   h += '</div>';
   // 갈래별
-  const cats = {}; sp.forEach(s => cats[s.cat || '기타'] = (cats[s.cat || '기타'] || 0) + toWon(t, s.amount, s.cur));
+  const cats = {}; sp.forEach(s => cats[s.cat || '기타'] = (cats[s.cat || '기타'] || 0) + spWon(t, s));
   const max = Math.max(1, ...Object.values(cats)), ce = Object.entries(cats).sort((a, b) => b[1] - a[1]);
   if (ce.length) h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('bag', 'var(--c-쇼핑)', 1) + '무엇에 썼나</h3></div><div class="card">' + ce.map(([c, v]) => '<div class="cat-row" style="--cc:' + cc(c) + '"><span class="flex" style="gap:8px;font-weight:700"><span class="dot"></span>' + esc((SPEND_NAME[c] || c).replace(/^\S+ (?=\S)/, '')) + '</span><div class="bar"><i style="width:' + Math.round(v / max * 100) + '%"></i></div><span class="num" style="font-weight:800">' + manWon(v) + '</span></div>').join('') + '</div></div>';
   // 기록
@@ -1825,7 +1847,7 @@ function moneyTab(t) {
   h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('receipt', 'var(--coral)', 1) + '쓴 돈 기록 ' + list.length + '</h3>' + (f ? '<button class="linkbtn" data-act="filter-clear">모두 보기</button>' : '') + '</div><div class="card">' +
     (list.length ? list.map(s => '<button class="row" data-act="spend-edit" data-v="' + esc(s.id) + '">' + (safeImg(s.thumb) ? '<img class="th" src="' + s.thumb + '" alt="">' : ib(SPEND_IC[s.cat] || 'receipt', cc(s.cat), 1)) +
       '<span class="body"><div class="t">' + esc(s.title) + '</div><div class="m">' + esc(md(s.date)) + ' · ' + (s.payer ? esc(s.payer) : '<span style="color:var(--warn)">낸 사람 미정</span>') + (s.pay ? ' · ' + (PAY_IC[s.pay] || '') + esc(s.pay) : '') + (s.share === '개인' ? ' · 개인' : '') + '</div></span>' +
-      '<span class="amt num">' + comma(s.amount) + unit(s.cur || t.cur) + ((s.cur || t.cur) !== 'KRW' ? '<small>≈ ' + manWon(toWon(t, s.amount, s.cur)) + '</small>' : '') + '</span></button>').join('')
+      '<span class="amt num">' + comma(s.amount) + unit(s.cur || t.cur) + ((s.cur || t.cur) !== 'KRW' ? '<small>≈ ' + manWon(spWon(t, s)) + '</small>' : '') + '</span></button>').join('')
       : '<div class="empty">' + art('empty-receipt') + '<b>아직 쓴 돈이 없어요</b>영수증을 찍으면 금액이 저절로 적혀요.</div>') + '</div></div>';
   if (t.cur !== 'KRW') {
     const fx = (INFO[t.id] || {}).fx;
@@ -1838,8 +1860,9 @@ function budgetEdit(t) {
   const bg = budgetOf(t);
   form('예산 고치기', [
     { k: 'daily', label: '간식·쇼핑 여유 (1인 하루, ' + unit(t.cur) + ')', type: 'number', ph: t.cur === 'KRW' ? '예: 30,000' : '예: 3,000' },
-    { k: 'reserve', label: '예비비 (%)', type: 'number', ph: '예: 10' }],
-    { daily: bg.daily, reserve: bg.pct }, vals => { put('trips', Object.assign({}, t, { daily: vals.daily, reserve: vals.reserve })); closeSheet(); toast('예산을 고쳤어요'); }, null);
+    { k: 'reserve', label: '예비비 (%)', type: 'number', ph: '예: 10' },
+    { k: 'cap', label: '우리 예산 (원) — 정해 두면 이 금액이 기준, 비우면 예상 총액', type: 'number', ph: '예: 4,000,000 (지금 예상 ' + comma(Math.round(bg.est / 1e4) * 1e4) + ')' }],
+    { daily: bg.daily, reserve: bg.pct, cap: bg.cap || '' }, vals => { put('trips', Object.assign({}, t, { daily: vals.daily, reserve: vals.reserve, budgetCap: vals.cap > 0 ? vals.cap : 0 })); closeSheet(); toast(vals.cap > 0 ? '우리 예산 ' + manWon(vals.cap) + '으로 정했어요' : '예산을 고쳤어요'); }, null);
 }
 /** 추천 자료의 값("1인 약 1,500~2,500엔")에서 1인 비용 짐작 */
 function priceGuess(s) {
@@ -2035,7 +2058,7 @@ setTimeout(tkSync, 1500);
 // 휴대폰이 앱 저장 칸을 함부로 지우지 않게(아이폰 7일 규칙 등) — 여행 앱 전문가 검토
 setTimeout(() => { try { if (PASS && navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => LS.set('persisted', !!ok)).catch(() => {}); } catch (e) {} }, 3000);
 // 「지금·다음」이 낡지 않게 오늘 화면은 1분마다 다시 그림(쓰는 중·창이 열렸을 땐 쉼)
-setInterval(() => { try { if (!PASS || !ME || document.hidden || TKV || !$('#sheet').hidden || typing()) return; const r = route(); if (r.view === 'trip' && (r.tab || 'today') === 'today') render(); } catch (e) {} }, 60000);
+setInterval(() => { try { if (ECO() || !PASS || !ME || document.hidden || TKV || !$('#sheet').hidden || typing()) return; const r = route(); if (r.view === 'trip' && (r.tab || 'today') === 'today') render(); } catch (e) {} }, 60000);
 window.addEventListener('online', () => setTimeout(tkSync, 800));
 /** 이 여행의 표 — 사람 한 명(who) 또는 모두. 없어야 할 칸(tkNeed)은 miss로 */
 function tkEntries(t, who) {
@@ -2100,10 +2123,10 @@ function tkStrip(t, b) {
 function flightEveCard(t, t0) {
   const tm = ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)), fl = flights(t).find(b => b.date === tm);
   if (!fl) return '';
-  const home = tm === t.end, now = hm();
+  const home = tm === t.end, now = thm();
   if (home && now < '16:00') return '';
   const fi = flightInfo(fl) || {}, bp = (fl.qr || []).length || tkList(fl).length, nn = (t.members || []).length || 1, jp = t.country === 'JP', ab = abroad(t); // 사람 수·나라에 맞게(국내 여행에 여권·Visit Japan Web·엔화가 나오던 것, 2026-11-29)
-  const todo = home ? ['📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + unit(t.cur) + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
+  const todo = home ? ['📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + (t.cur === 'JPY' ? '엔화' : '현지 돈(' + unit(t.cur) + ')') + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
     : ['📱 온라인 체크인(열리면 보통 출발 하루 전) → 탑승권 ' + nn + '장 지갑에', ab ? '🛂 여권 ' + nn + '개' + (jp ? ' · Visit Japan Web QR 캡처' : '') : '🪪 신분증 ' + nn + '개(국내선은 신분증 필요)', '🔋 휴대폰·보조배터리 충전' + (ab ? ' · eSIM 켜는 법 확인' : ''), '🚗 주차 예약 문자 · 집 가스·창문', '⏰ 내일 새벽 출발 — 알람 맞추기'];
   return '<div class="sec"><div class="card flight-eve"><b>✈️ 내일 비행기 ' + esc((fi.air || '') + ' ' + (fi.fn || '')) + ' · ' + esc(fl.time || '') + '</b>' + (bp ? '<span class="muted small">탑승권 ' + bp + '장이 지갑에 있어요 ✓</span>' : '') +
     '<ul>' + todo.filter(x => x && !/undefined/.test(x)).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button class="btn" data-act="tab" data-v="pass">지갑 열기</button></div></div>';
@@ -2929,7 +2952,7 @@ function form(title, fields, rec, onSave, onDelete, opts) {
     if (f.type === 'textarea') x = '<textarea class="in' + rd + '" id="' + id + '" placeholder="' + esc(f.ph || '') + '">' + esc(v) + '</textarea>';
     else if (f.type === 'opts' || f.type === 'multi') {
       const vs = f.type === 'multi' ? (Array.isArray(v) ? v : []) : [f.imgs === 'mood' ? moodKey(v) : v];
-      x = '<div class="opts" id="' + id + '" data-type="' + f.type + '">' + f.options.map(o => '<button type="button" class="opt ' + (vs.includes(o) ? 'on' : '') + '" data-opt="' + esc(o) + '">' + (f.imgs ? '<img src="img/' + f.imgs + '-' + esc(o) + '.webp" alt="' + esc(o) + '" width="34" height="34">' : esc(o === '' ? '정하지 않음' : (f.names && f.names[o]) || o)) + '</button>').join('') + '</div>';
+      x = '<div class="opts" id="' + id + '" data-type="' + f.type + '">' + f.options.map(o => '<button type="button" class="opt ' + (vs.includes(o) ? 'on' : '') + '" data-opt="' + esc(o) + '">' + (f.imgs ? '<img src="img/' + f.imgs + '-' + esc(o) + '.webp" alt="' + esc(o) + '" width="34" height="34">' : esc(o === '' ? ((f.names && f.names['']) || '정하지 않음') : (f.names && f.names[o]) || o)) + '</button>').join('') + '</div>';
     } else if (f.type === 'check') {
       x = '<span class="fl-chk"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '><span>' + esc(f.ph || '') + '</span></span>';
     } else if (f.type === 'stars') {
@@ -2974,6 +2997,7 @@ const F = {
     { k: 'start', label: '가는 날', type: 'date', half: 1 }, { k: 'end', label: '오는 날', type: 'date', half: 1 },
     { k: 'country', label: '나라 (🇰🇷 한국이면 국내여행)', type: 'opts', options: ['KR', ...Object.keys(COUNTRY).filter(k => k !== 'KR')], names: Object.fromEntries(Object.entries(COUNTRY).map(([k, v]) => [k, v.f + ' ' + v.n])) },
     { k: 'members', label: '함께 가는 사람', type: 'multi', options: D.meta.family.map(f => f.name) },
+    { k: 'drive', label: '🚗 차로 다니는 여행', type: 'check', ph: '렌터카·내 차 — 길찾기가 자동차 길로 열리고, 차를 세우면 자리를 남기라고 알려 줘요' },
     { k: 'cur', label: '현지 돈', type: 'opts', options: Object.keys(CUR), names: CUR, more: 1 },
     { k: 'rate', label: '경비 계산 환율 (현지 돈 100 = 몇 원)', type: 'number', ph: '예: 엔화 950', more: 1 },
     { k: 'memo', label: '메모', type: 'textarea', ph: '숙소·교통·꼭 기억할 것', more: 1 },
@@ -3010,6 +3034,7 @@ const F = {
     { k: 'payer', label: '낸 사람', type: 'opts', options: t.members || [] },
     { k: 'pay', label: '어떻게 냈나', type: 'opts', options: PAYS },
     { k: 'share', label: '누구 돈', type: 'opts', options: ['함께', '개인'], names: { 함께: '👨‍👩‍👧‍👦 가족 함께', 개인: '🙋 개인 (내 몫만)' } },
+    { k: 'for', label: '개인이면 누구 몫 (대신 내 줬으면 그 사람 — 정산에 들어가요)', type: 'opts', options: ['', ...(t.members || [])], names: { '': '낸 사람 몫' }, more: 1 },
     { k: 'date', label: '날짜', type: 'date', more: 1 },
     { k: 'split', label: '나눠 낼 사람 (나눠 내기일 때)', type: 'multi', options: t.members || [], more: 1 },
     { k: 'memo', label: '메모', type: 'textarea', more: 1 }],
@@ -3069,13 +3094,16 @@ function editRec(kind, t, rec, opts) {
     let mine = vals;
     if (cur) { mine = {}; Object.keys(rec).forEach(k => { if (!same(rec[k], snap[k])) mine[k] = rec[k]; }); Object.keys(vals).forEach(k => { if (!same(vals[k], snap[k])) mine[k] = vals[k]; else delete mine[k]; }); }
     const out = Object.assign({}, cur || rec, mine, { id: rec.id || uid(kind[0]), trip: t.id });
+    if (kind === 'spend' && (isNew || !out.rate || 'cur' in mine)) { const r = rateNow(t, out.cur); if (r) out.rate = r; else delete out.rate; } // 적는 때의 환율을 함께 남김
     if (ph && ph.thumb) out.thumb = ph.thumb;
     delete out.photo;
     const saved = put(c, out);
     if (ph && ph.upload) attachUpload(c, saved.id, ph.upload);
+    // 손으로 넣은 일정에도 좌표를 저절로(동선 지도·그 자리 날씨·길찾기가 비던 것, 시뮬레이션 2026-11-29) — 장소가 바뀌었거나 좌표가 없을 때만
+    if (kind === 'item' && (saved.place || saved.addr) && (saved.lat == null || (cur && ('place' in mine || 'addr' in mine)))) { const q = saved.place || saved.addr; if (saved.geoq !== q) setTimeout(() => geoFill([{ r: Object.assign({}, saved, { geoq: '' }), q, c: 'items', t }]).then(() => { if (D.items[saved.id] && D.items[saved.id].lat != null) render(); }), 300); }
     closeSheet();
     if (kind === 'booking' && (out.kind === '항공' || out.kind === '티켓') && out.date && isNew) offerPlan(t, out);
-    else toast(kind === 'spend' ? manWon(toWon(t, out.amount, out.cur)) + ' 적었어요' : '저장했어요');
+    else toast(kind === 'spend' ? manWon(spWon(t, out)) + ' 적었어요' : '저장했어요');
   }, isNew ? null : () => { remove(c, rec.id, TITLE[kind]); closeSheet(); }, Object.assign({ attach: !!photoKinds[kind], geo: kind === 'park' }, opts));
 }
 /** 사진 원본이 드라이브에 올라가면 기록에 링크를 붙임 */
@@ -3223,7 +3251,10 @@ document.addEventListener('click', e => {
     reck: () => { UI.recK = v; render(); },
     memk: () => { UI.memK = v; render(); },
     split: () => put('trips', Object.assign({}, t, { splitMode: v })),
-    'use-fx': () => { const fx = (INFO[t.id] || {}).fx; if (fx) { put('trips', Object.assign({}, t, { rate: Math.round(fx.rate * 10) / 10 })); toast('오늘 환율로 계산해요'); } },
+    'use-fx': () => { const fx = (INFO[t.id] || {}).fx; if (fx) {
+      // 이미 적은 쓴 돈은 그때 환율 그대로 — 환율이 없던 옛 기록엔 지금까지 쓰던 여행 환율을 남김(바꾸면 지난 지출·정산이 다 달라지던 것, 시뮬레이션 2026-11-29)
+      live('spends', t.id).filter(x => !(Number(x.rate) > 0) && (x.cur || t.cur) === t.cur && t.cur !== 'KRW').forEach(x => put('spends', Object.assign({}, x, { rate: Number(t.rate) }), true));
+      put('trips', Object.assign({}, t, { rate: Math.round(fx.rate * 10) / 10 })); toast('오늘 환율로 계산해요 — 이미 적은 돈은 그때 환율 그대로'); } },
     quick: () => quickAdd(t),
     'photo-pick': () => photoPick(),
     photo: () => { closeSheet(); pickPhoto(v); },
@@ -3324,7 +3355,8 @@ document.addEventListener('click', e => {
     'export-notion': () => exportTo('exportNotion', v, '노션'),
     settings: () => settings(),
     'who-again': () => { ME = ''; LS.del('me'); closeSheet(); render(); },
-    solid: () => { const on = !document.documentElement.classList.contains('solid'); document.documentElement.classList.toggle('solid', on); LS.set('solid', on); closeSheet(); toast(on ? '유리 효과를 끄고 선명하게 했어요' : '유리 효과를 다시 켰어요'); },
+    eco: () => { const on = !ECO(); LS.set('eco', on); ecoApply(); closeSheet(); toast(on ? '절전을 켰어요 — 움직임을 줄이고 서버는 1분에 한 번 물어요' : '절전을 껐어요'); },
+    solid: () => { const on = !LS.get('solid', false); LS.set('solid', on); ecoApply(); closeSheet(); toast(on ? '유리 효과를 끄고 선명하게 했어요' : '유리 효과를 다시 켰어요'); },
     big: () => { const on = !document.documentElement.classList.contains('big'); document.documentElement.classList.toggle('big', on); LS.set('big', on); closeSheet(); toast(on ? '글씨를 크게 했어요' : '글씨를 보통으로 했어요'); },
     pull: () => { closeSheet(); pull().then(() => toast('새로 받았어요')); },
     logout: () => { if (!el.dataset.armed) { el.dataset.armed = '1'; el.querySelector('span').firstChild.textContent = '한 번 더 누르면 이 기기에서 나가요'; return; } PASS = ''; ME = ''; try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {} try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {} TK_HAVE.clear(); D = empty(); Q = []; closeSheet(); render(); }, // 이 기기에서 나가면 티켓 사진까지 지움(보안 전문가)
@@ -3336,6 +3368,7 @@ document.addEventListener('click', e => {
     'sos-go': () => sosOpen(t),
     'sos-say': () => { const x = (SOS_SAY[t.country] || [])[+v]; if (!x) return; const hb = hotelOf(t), lost = +v === 0;
       openSheet('<div class="tr-show" lang="ja">' + esc(x[2]) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(x[1]) + '</div>' +
+        (lost ? (fl => fl.length ? '<div class="card" style="text-align:center;margin-bottom:8px"><small class="muted" lang="ja">家族の電話番号(가족 전화) — ここに電話してください</small>' + fl.map(f => '<div class="num" style="font-size:20px;font-weight:800;margin-top:4px">' + esc(telFix(f.tel, 'KR').s) + ' <small class="muted" style="font-size:13px">' + esc(f.role || f.name) + '</small></div>').join('') + '</div>' : '')((t.members || []).filter(m => m !== ME).map(m => fam(m)).filter(f => f && f.tel)) : '') +
         (lost && hb ? '<div class="card" style="text-align:center"><small class="muted">泊まっているホテル(숙소)</small><div lang="ja" style="font-size:19px;font-weight:800;margin-top:4px">' + esc(hb.title) + '</div><div lang="ja" style="font-size:17px;margin-top:4px">' + esc(hotelAddr(hb)) + '</div></div>' : '') +
         '<div class="sheet-acts"><button class="btn" data-act="sos-go">‹ 도움 창</button><button class="btn pri" data-act="sheet-close">닫기</button></div>'); },
     offline: () => offlineOpen(),
@@ -3503,7 +3536,7 @@ window.addEventListener('online', () => setTimeout(offlineAuto, 3000));
 const isFixed = i => !!(i.fixed || /정각|🔖/.test(i.title || '')); // 🔖 예약(식당 예약 등)도 그 시각 그대로(시뮬레이션 2026-11-29)
 const addMin = (s, n) => { const m = String(s).match(/(\d{1,2}):(\d{2})/); if (!m) return s; const v = Math.min(23 * 60 + 59, +m[1] * 60 + +m[2] + n); return String(Math.floor(v / 60)).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0'); };
 function lateList(t) {
-  const t0 = today(), now = hm().slice(0, 5), l = live('items', t.id).filter(i => i.date === t0 && !i.done && !i.skip && i.time).sort(byTime);
+  const t0 = tday(), now = thm().slice(0, 5), l = live('items', t.id).filter(i => i.date === t0 && !i.done && !i.skip && i.time).sort(byTime);
   const cur = l.filter(i => i.time < now).slice(-1)[0], from = cur ? cur.time : now;
   return l.filter(i => i.time >= from);
 }
@@ -3591,7 +3624,11 @@ function sosOpen(t) {
   const c = countryOf(t), sosMore = (typeof GUIDE !== 'undefined' && GUIDE.SOS_MORE && GUIDE.SOS_MORE[t.country]) || [], hb = hotelOf(t);
   const ins = live('bookings', t.id).filter(b => b.kind === '보험');
   const call_ = (ico, name, num, sub, cls, cc) => { const f = telFix(num, cc || t.country); return '<a class="sos-call' + (cls ? ' ' + cls : '') + '" href="' + esc(f.h) + '"><span class="sc-ic">' + ico + '</span><span class="sc-t"><b>' + esc(name) + '</b><small>' + esc(sub || f.s) + '</small>' + (f.s.length > 6 ? '<span class="sc-n2 num">☎ ' + esc(f.s) + '</span>' : '') + '</span>' + (f.s.length > 6 ? '' : '<span class="sc-n num">' + esc(f.s) + '</span>') + '</a>'; }; // 긴 국제 번호는 이름 아래 줄로(좁은 폴드 화면에서 설명이 한 글자씩 꺾이던 것, 2026-11-29)
-  let h = '<h2>🆘 도움이 필요해요</h2><div class="sos-grid">';
+  let h = '<h2>🆘 도움이 필요해요</h2>';
+  const famT = (t.members || []).filter(m => m !== ME).map(m => fam(m)).filter(f => f && f.tel); // 가족 휴대폰(설정 → 가족 목록, 2026-11-29)
+  if (famT.length) h += '<div class="sos-fam"><b>👨‍👩‍👧‍👦 가족에게 전화</b><div>' + famT.map(f => { const x = telFix(f.tel, 'KR'); return '<a class="btn" href="' + esc(x.h) + '">' + av(f.name, 28) + '<span>' + esc(f.role || f.name) + '</span></a>'; }).join('') + '</div></div>';
+  else h += '<button class="sos-fam-add" data-act="fam-edit">👨‍👩‍👧‍👦 가족 휴대폰을 넣어 두면 여기서 바로 걸 수 있어요 ›</button>';
+  h += '<div class="sos-grid">';
   if (c && c.sos) c.sos.forEach(s => { h += call_(/경찰/.test(s[0]) ? '🚓' : '🚑', s[0], s[1], s[0] === '경찰' ? '사고·도난·길 잃음' : '아프거나 다쳤을 때 · 불', 'big'); });
   if (abroad(t)) h += call_('🇰🇷', '영사콜센터', CONSUL, '한국어 24시간 · 여권 분실·사건 사고', 'big'); // 국내 여행엔 빼기(2026-11-29)
   sosMore.forEach(s => { h += call_(/영사관/.test(s[0]) ? '🏛️' : /구급/.test(s[0]) ? '🩺' : 'ℹ️', s[0], s[1], s[2]); });
@@ -3675,6 +3712,7 @@ function settings() {
   openSheet('<h2>설정</h2><div class="flex" style="margin-bottom:8px">' + av(ME, 44) + '<div><b style="font-size:17px">' + esc(ME) + '</b><div class="muted">이 휴대폰을 쓰는 사람</div></div></div><div class="menu-list">' +
     '<button data-act="big">' + ib('text', 'var(--coral)', 1) + '<span>글씨 ' + (big ? '보통으로' : '크게') + '<small>지금 ' + (big ? '크게' : '보통') + '</small></span></button>' +
     '<button data-act="solid">' + ib('sun', 'var(--sky)', 1) + '<span>' + (document.documentElement.classList.contains('solid') ? '유리 효과 다시 켜기' : '선명하게 (유리 효과 끄기)') + '<small>' + (document.documentElement.classList.contains('solid') ? '지금 선명하게 보여요' : '글씨가 잘 안 보이면 눌러 주세요') + '</small></span></button>' +
+    '<button data-act="eco">' + ib('plug', 'var(--mint)', 1) + '<span>' + (ECO() ? '절전 끄기' : '절전 켜기') + '<small>' + (LS.get('eco', null) == null ? '지금 저절로 — 전지 20% 아래면 켜져요' : ECO() ? '켜 둠 — 움직임·유리 효과를 끄고 덜 물어요' : '꺼 둠') + '</small></span></button>' +
     '<button data-act="who-again">' + ib('users', 'var(--sky)', 1) + '<span>다른 사람으로 바꾸기</span></button>' +
     '<button data-act="fam-edit">' + ib('users', 'var(--mint)', 1) + '<span>가족 목록<small>' + esc(D.meta.family.map(f => f.name).join(', ')) + '</small></span></button>' +
     '<button data-act="pass-edit">' + ib('key', 'var(--sun)', 1) + '<span>가족 암호 바꾸기<small>바꾸면 다른 가족도 새 암호를 넣어야 해요</small></span></button>' +
@@ -3692,9 +3730,9 @@ function settings() {
     '</div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>');
 }
 function famEdit() {
-  openSheet('<h2>가족 목록</h2><p class="muted">한 줄에 한 사람, 「이름 / 관계」로 적어 주세요. 관계는 인사말에 쓰여요(예: 아빠).</p><textarea class="in" id="famtx" rows="6">' + esc(D.meta.family.map(f => f.name + ' / ' + (f.role || '')).join('\n')) + '</textarea>' +
+  openSheet('<h2>가족 목록</h2><p class="muted">한 줄에 한 사람, 「이름 / 관계 / 휴대폰」으로 적어 주세요. 관계는 인사말에, 휴대폰은 「도움이 필요해요」 창의 가족 전화 단추에 쓰여요(예: 임하늘 / 아들 / 010-1234-5678).</p><textarea class="in" id="famtx" rows="6">' + esc(D.meta.family.map(f => f.name + ' / ' + (f.role || '') + (f.tel ? ' / ' + f.tel : '')).join('\n')) + '</textarea>' +
     '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="famgo">저장</button></div>', el => el.querySelector('#famgo').onclick = () => {
-      const fm = el.querySelector('#famtx').value.split('\n').map(l => l.split('/').map(s => s.trim())).filter(x => x[0]).map(x => ({ name: x[0], role: x[1] || '' }));
+      const fm = el.querySelector('#famtx').value.split('\n').map(l => l.split('/').map(s => s.trim())).filter(x => x[0]).map(x => Object.assign({}, fam(x[0]) || {}, { name: x[0], role: x[1] || '', tel: (x[2] || '').replace(/[^\d+\-\s]/g, '').trim() })); // 있던 칸(얼굴 등)은 그대로
       if (!fm.length) return toast('한 사람 이상 적어 주세요');
       put('meta', Object.assign({}, D.meta, { family: fm })); closeSheet(); toast('가족 목록을 저장했어요');
     });
@@ -3744,6 +3782,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.6', d: '2026-11-29', title: '돈·가족 전화·밤늦은 일정', items: [
+    ['money', 'var(--mint)', '환율이 바뀌어도 이미 쓴 돈은 그대로', '쓴 돈마다 적을 때의 환율이 함께 남아요. 「오늘 환율로 계산하기」를 눌러도 지난 지출과 정산은 바뀌지 않아요. 「예산 고치기」에서 「우리 예산」을 정해 두면 그 금액이 기준이 돼요.'],
+    ['users', 'var(--coral)', '도움 창에 가족 전화', '설정 → 가족 목록에 「이름 / 관계 / 휴대폰」으로 적어 두면, 도움 창 맨 위에서 가족에게 바로 걸 수 있어요. 「길을 잃었어요」 카드에도 가족 번호가 나와요.'],
+    ['plan', 'var(--sky)', '자정을 넘긴 일정도 이어서', '새벽 4시 전까지는 전날 일정이 「지금 · 다음」에 그대로 보여요(온천 뒤 택시, 그믐밤). 엄마가 대신 내 준 개인 물건은 「누구 몫」을 고르면 정산에 들어가요.'],
+    ['plug', 'var(--sun)', '절전 · 알림 모양', '전지가 20% 아래면 저절로 절전이 켜져요(설정에서 켜고 끌 수 있어요). 도장을 찍을 때 나오는 알림이 좁고 길게 나오던 것을 넓게 고쳤어요.']] },
   { v: '8.5', d: '2026-11-29', title: '여행 중에 더 빨리 찾아요', items: [
     ['route', 'var(--coral)', '「지금 · 다음 일정」이 위로', '오늘 화면에서 지금 할 일과 다음 일정이 티켓 바로 아래에 나와요. 티켓은 쓸 시간 가까이에만 크게, 그 밖엔 작은 단추로 보여요.'],
     ['call', '#C62A2F', '도움 창이 더 든든해졌어요', '여행 중엔 어느 화면에서나 오른쪽 위 빨간 수화기로 열려요. 그날 모일 곳, 가까운 병원·약국 찾기, 직원에게 크게 보여 줄 일본어(길을 잃었어요·아이가 열이 나요 등)가 있어요.'],
