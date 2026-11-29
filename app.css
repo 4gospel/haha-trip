@@ -1799,3 +1799,9 @@ html.big .sheet-acts .btn{min-height:52px;font-size:17px}
 .tm-wx{display:flex;flex-direction:column;align-items:center;gap:0;margin-top:2px;font-size:12.5px;font-weight:800;color:var(--soft);line-height:1.1}
 .tm-wx .wxi{width:20px;height:20px;display:block}
 .tm-wx em{font-style:normal;font-size:10.5px;font-weight:800;color:#2F66C9}
+/* 로밍 전화 안내 (2026-11-29) */
+.sos-roam{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--glass-regular);box-shadow:var(--glass-edge-sm);display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.5;color:var(--ink,#1d2430)}
+.sos-roam>b{font-size:15px;color:var(--warn-ink,#8F5B00)}
+.sos-roam span{color:var(--muted,#5b6472)}
+.iv-rows a[href^="tel:"]{color:#1f6fd1;font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.sc-n2{font-size:16px;font-weight:800;color:var(--warn-ink);margin-top:2px;letter-spacing:.01em}

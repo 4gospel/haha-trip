@@ -411,6 +411,23 @@ function scene(t, opts) {
 
 /* ---------- 나라별 정보 ---------- */
 const CONSUL = '+82-2-3210-0404';
+/** 전화 걸기 번호 (팀장님 2026-11-29 「현지 연락처를 누를 때 국가 번호가 먼저 들어가야 하나」)
+ *  로밍 휴대폰은 국제 형식(+81, 앞 0 빼기)이 어디서나 걸림 → 0으로 시작하는 번호는 그 나라 번호로 바꿔 검.
+ *  110·119 같은 짧은 긴급 번호는 그대로(+81을 붙이면 안 걸림). #7119처럼 #이 든 번호는 tel: 주소에서 %23. */
+const DIAL = { JP: '81', KR: '82', TW: '886', VN: '84', TH: '66', CN: '86', HK: '852', SG: '65', PH: '63', US: '1' };
+function telFix(num, cc) {
+  const raw = String(num || '').trim(), d = raw.replace(/[^\d+#*]/g, '');
+  if (!d) return { h: '', s: raw };
+  if (/^[#*]/.test(d)) return { h: 'tel:' + d.replace(/#/g, '%23'), s: raw };
+  if (/^\+/.test(d)) return { h: 'tel:' + d, s: raw };
+  if (d.length <= 4) return { h: 'tel:' + d, s: raw };
+  const code = DIAL[cc || 'JP'];
+  if (code && /^0/.test(d)) return { h: 'tel:+' + code + d.slice(1), s: '+' + code + '-' + raw.replace(/^\s*0/, '') };
+  return { h: 'tel:' + d, s: raw };
+}
+function telA(num, cc) { const f = telFix(num, cc); return f.h ? '<a href="' + esc(f.h) + '">' + esc(f.s) + '</a>' : esc(f.s); }
+/** 메모·팁 글 안의 전화번호(06-6343-0910 등)를 누르면 걸리게 — esc 뒤에 씀 */
+function telLinkify(h, cc) { return String(h).replace(/(^|[^\d+\-])(0\d{1,4}-\d{2,4}-\d{3,4})(?![\d-])/g, (m, a, n) => a + telA(n, cc)); }
 const COUNTRY = {
   JP: { n: '일본', f: '🇯🇵', cur: 'JPY', tz: '한국과 같음', volt: '100V · 11자 플러그(A형) — 변환 어댑터 필요 · 220V 전용 드라이기는 못 써요', sos: [['경찰', '110'], ['구급·화재', '119']], tip: '팁 문화 없음', etc: '왼쪽 통행 · 현금만 받는 가게가 아직 있어요' },
   TW: { n: '대만', f: '🇹🇼', cur: 'TWD', tz: '한국보다 1시간 늦음', volt: '110V · 11자 플러그(A형)', sos: [['경찰', '110'], ['구급·화재', '119']], tip: '팁 문화 없음', etc: '' },
@@ -634,7 +651,6 @@ function fixOrphans(root) {
 }
 /* 스크롤하면 스르륵 접히고, 멈춰서 읽으면 스르륵 펼쳐짐(팀장님 2026-11-27) — 누른 카드·지금/90분 안 일정은 늘 펼친 채 */
 const TL_FOLD_H = 22; // 접혔을 때 보이는 메모 한 줄 높이
-const TL_FOCUS_Y = 0.38; // 이 높이(화면 위에서 38%)에 가장 가까운 카드를 펼침 — 가운데(0.5)는 낮다(팀장님 2026-11-27)
 function tlUnfold(c) {
   const x = c.querySelector('.tl-x'); c.classList.remove('fold');
   if (!x) return;
@@ -646,14 +662,14 @@ function tlFold(c) {
   if (x) { clearTimeout(x._t); x.style.maxHeight = x.scrollHeight + 'px'; void x.offsetHeight; x.style.maxHeight = TL_FOLD_H + 'px'; }
   c.classList.add('fold');
 }
-let TL_IDLE = 0, TL_FOCUS = 0, TL_HOVER = null, TL_HT = 0;
-// PC: 마우스를 올린 카드를 0.5초 뒤 먼저 펼침(화면 가운데보다 우선), 떠나면 0.6초 뒤 다시 접힘(팀장님 2026-11-27)
+let TL_HOVER = null, TL_HT = 0;
+// PC: 마우스를 올린 카드를 0.25초 뒤 펼침, 떠나면 0.6초 뒤 다시 접힘(누른 카드는 그대로) — 팀장님 2026-11-27·11-29
 const TL_CARDS = '.tl-card, .sfc';
 document.addEventListener('pointerover', e => {
   if (e.pointerType && e.pointerType !== 'mouse') return;
   const c = e.target.closest && e.target.closest(TL_CARDS); if (c === TL_HOVER) return;
   TL_HOVER = c || null; clearTimeout(TL_HT);
-  if (c && c.classList.contains('fold')) TL_HT = setTimeout(() => { if (TL_HOVER === c && document.body.contains(c) && c.classList.contains('fold')) { clearTimeout(TL_FOCUS); document.querySelectorAll('.tl-card.dwell:not(.fold), .sfc.dwell:not(.fold)').forEach(x => { if (x !== c) tlFold(x); }); c.classList.add('dwell'); tlUnfold(c); } }, 500);
+  if (c && c.classList.contains('fold')) TL_HT = setTimeout(() => { if (TL_HOVER === c && document.body.contains(c) && c.classList.contains('fold')) { document.querySelectorAll('.tl-card.dwell:not(.fold), .sfc.dwell:not(.fold)').forEach(x => { if (x !== c) tlFold(x); }); c.classList.add('dwell'); tlUnfold(c); } }, 250);
 });
 document.addEventListener('pointerout', e => {
   if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -661,18 +677,10 @@ document.addEventListener('pointerout', e => {
   if (TL_HOVER === c) TL_HOVER = null; clearTimeout(TL_HT);
   setTimeout(() => { if (TL_HOVER !== c && c.classList.contains('dwell') && !c.classList.contains('fold')) tlFold(c); }, 600);
 });
-function tlScroll() {
-  clearTimeout(TL_IDLE); clearTimeout(TL_FOCUS);
-  document.querySelectorAll('.tl-card.dwell:not(.fold), .sfc.dwell:not(.fold)').forEach(c => { if (c.getBoundingClientRect().top >= 0) tlFold(c); }); // 움직이면 「읽던」 카드는 다시 접기 — 윗부분이 화면 위로 지나간 카드는 그대로(접으면 화면이 튐)
-  TL_IDLE = setTimeout(() => { // 멈추면 가운데 카드를 조금 더 보고 있을 때 펼치기 — 마우스가 카드 위에 있으면 그 카드가 먼저(위 pointerover)
-    if (TL_HOVER && document.body.contains(TL_HOVER)) return;
-    const mid = innerHeight * TL_FOCUS_Y; let best = null, bd = 1e9;
-    document.querySelectorAll('.tl-card.fold, .sfc.fold').forEach(c => { const r = c.getBoundingClientRect(); if (r.bottom < 80 || r.top > innerHeight - 90) return; const d = Math.abs((r.top + r.bottom) / 2 - mid); if (d < bd) { bd = d; best = c; } });
-    if (best && bd < innerHeight * 0.3) TL_FOCUS = setTimeout(() => { if (document.body.contains(best) && best.classList.contains('fold')) { best.classList.add('dwell'); tlUnfold(best); } }, 500);
-  }, 600);
-}
-addEventListener('scroll', tlScroll, { passive: true });
-function tlWatch() { document.querySelectorAll('.tl-card.fold .tl-x, .sfc.fold .tl-x').forEach(x => { x.style.maxHeight = TL_FOLD_H + 'px'; }); tlScroll(); }
+/* 2026-11-29 팀장님 「맨 아래 카드는 안 열리거나 판단이 잘 안 될 때가 있어 — 마우스 올림·누름이 낫다면 그렇게」
+   → 스크롤하다 멈추면 저절로 펼치던 것을 걷음(맨 아래 카드는 화면 38% 높이까지 올라오지 못해 안 열리고, 읽던 카드가 움직일 때 접혀 화면이 튀었음).
+   펼치는 길: ① PC 마우스를 올리면 0.25초 뒤(떠나면 다시 접힘) ② 누르면 펼친 채로(한 번 더 누르면 자세히) ③ 지금·90분 안 일정은 처음부터 펼침 */
+function tlWatch() { document.querySelectorAll('.tl-card.fold .tl-x, .sfc.fold .tl-x').forEach(x => { x.style.maxHeight = TL_FOLD_H + 'px'; }); }
 function render() {
   try { render_(); fixOrphans($('#app')); tlWatch(); } catch (e) {
     console.error(e);
@@ -1246,9 +1254,9 @@ function tlList(t, list, nowFirst) {
   return '<div class="tl tl-flow">' + list.map((i, k) => (k > 0 || (i.go && i.go.s) ? '<div class="tl-arrow"><span class="ar">↓</span>' + goLine(i) + '</div>' : '') + tlItem(t, i, nowFirst && k === 0)).join('') + '</div>';
 }
 /* 일정 카드 접기(팀장님 2026-11-27 「글이 너무 많아 — 평소엔 접고, 누르거나 오래 보면 펼치기」 · 「그 시간이 되거나 이전에 자세히 보니 거기에 맞춰」)
-   펼침: ① 오늘 「지금」 일정·90분 안에 시작할 일정 ② 누른 카드(한 번 더 누르면 자세히 보기 창) ③ 화면 가운데에 1.5초 머문 카드 */
+   펼침: ① 오늘 「지금」 일정·90분 안에 시작할 일정 ② 누른 카드(한 번 더 누르면 자세히 보기 창) ③ PC 마우스를 올린 카드 */
 const TL_OPEN = new Set();
-// 오늘 화면의 카드도 스크롤하면 접히고 멈춰 읽으면 펼침(팀장님 2026-11-27) — 「지금 · 다음」 카드를 미리 펼쳐 두지 않음
+// 오늘 화면은 「지금 · 다음」 카드가 따로 있어 일정 카드를 미리 펼쳐 두지 않음(누르거나 마우스를 올리면 펼침)
 const tlOnToday = () => { const r = route(); return r.view === 'trip' && (r.tab || 'today') === 'today'; };
 function tlSoon(i, now) {
   if (now) return true;
@@ -1259,7 +1267,7 @@ function tlSoon(i, now) {
 function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
-    '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 자세히 ▾</div>' : '') +
+    '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
     '<div class="meta">' + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
@@ -1564,8 +1572,8 @@ function itemView(t, i) {
     (i.place ? '<div><span>' + ic('pin') + '장소</span><b>' + esc(i.place) + '</b></div>' : '') +
     (i.addr ? '<div><span>' + ic('home') + '주소</span><b>' + esc(i.addr) + ' <button class="linkbtn" data-act="copy-text" data-v="' + esc(i.addr) + '">복사</button></b></div>' : '') +
     (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">1인 ' + comma(i.cost) + unit(t.cur) + (n > 1 ? ' · ' + n + '명 ' + comma(i.cost * n) + unit(t.cur) : '') + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + '</b></div>' : '') +
-    (i.memo ? '<div><span>' + ic('pen') + '메모</span><b>' + esc(i.memo) + '</b></div>' : '') +
-    (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + esc(i.tip) + '</b></div>' : '') +
+    (i.memo ? '<div><span>' + ic('pen') + '메모</span><b>' + telLinkify(esc(i.memo), t.country) + '</b></div>' : '') +
+    (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + telLinkify(esc(i.tip), t.country) + '</b></div>' : '') +
     (prev ? '<div><span>' + ic('route') + '앞 일정</span><b>' + esc((prev.time ? prev.time + ' ' : '') + prev.title) + '</b></div>' : '') +
     (next ? '<div><span>' + ic('route') + '다음 일정</span><b>' + esc((next.time ? next.time + ' ' : '') + next.title) + '</b></div>' : '') + '</div>';
   if (i.tk && D.bookings[i.tk.b] && tkList(D.bookings[i.tk.b]).some(q => tkLabel(D.bookings[i.tk.b], q) === i.tk.label)) { const tb = D.bookings[i.tk.b], col = tkColor(tb, i.tk.label);
@@ -2388,7 +2396,7 @@ function carPage(t) {
   } else h += '<div class="card empty">' + art('my-car') + '<b>주차한 뒤 기둥을 찍어 두세요</b>층·구역 글자를 읽어 여기 크게 보여 줘요</div><button class="btn pri big wide" style="margin-top:12px" data-act="photo" data-v="parking">' + ic('camera') + '주차 위치 사진 찍기</button>';
   if (pb) h += '<div class="sec"><div class="sec-h"><h3>주차 예약</h3></div>' + passCard(t, pb, bookingWarnings(t)[pb.id]) + '<div class="card" style="margin-top:10px"><div class="facts">' +
     [['주차장', pb.place || pb.title], ['입차', (pb.date || '') + ' ' + (pb.time || '') + (Number(pb.grace) ? ' (' + parkWindow(pb).inFrom + '~' + parkWindow(pb).inTo + ' 가능)' : '')], ['출차', (pb.end || '') + (Number(pb.grace) ? ' (' + parkWindow(pb).outFrom + '~' + parkWindow(pb).outTo + ' 가능)' : '')], ['차량번호', pb.car], ['예약번호', pb.code], ['보증금', pb.deposit ? comma(pb.deposit) + '원' : ''], ['전화', pb.phone]]
-      .filter(x => x[1]).map(x => '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>').join('') + '</div></div></div>';
+      .filter(x => x[1]).map(x => '<div><span>' + x[0] + '</span><b>' + (x[0] === '전화' ? telA(x[1], 'KR') : esc(x[1])) + '</b></div>').join('') + '</div></div></div>';
   if (pks.length > 1) h += '<div class="sec"><div class="sec-h"><h3>예전 기록</h3></div><div class="card">' + pks.slice(1).map(p => '<button class="row" data-act="park-edit" data-v="' + esc(p.id) + '">' + (safeImg(p.thumb) ? '<img class="th" src="' + p.thumb + '" alt="">' : '') + '<span class="body"><span class="t">' + esc(p.spot || '') + '</span><div class="m">' + esc(md(p.date)) + ' ' + esc(p.time || '') + '</div></span></button>').join('') + '</div></div>';
   return h;
 }
@@ -2418,7 +2426,7 @@ function infoCards(t, compact, only) {
   if (c && c.n !== '한국') {
     h += '<div class="card"><div class="muted" style="margin-bottom:4px">' + c.f + ' ' + c.n + ' 기본 정보</div><div class="facts">' +
       [['시차', c.tz], ['전기', c.volt], ['팁', c.tip]].concat(compact ? [] : [['참고', c.etc]]).filter(x => x[1]).map(x => '<div><span>' + x[0] + '</span><b>' + esc(x[1]) + '</b></div>').join('') +
-      '<div><span>긴급</span><b>' + c.sos.map(s => esc(s[0]) + ' <a href="tel:' + esc(s[1]) + '">' + esc(s[1]) + '</a>').join(' · ') + '</b></div>' +
+      '<div><span>긴급</span><b>' + c.sos.map(s => esc(s[0]) + ' ' + telA(s[1])).join(' · ') + '</b></div>' +
       '<div><span>영사콜센터</span><b><a href="tel:' + CONSUL + '">' + CONSUL + '</a> (24시간)</b></div></div></div>';
   }
   return h + '</div>';
@@ -2498,11 +2506,11 @@ function bookTab(t) {
   h += memoHtml(t);
   // 비상
   const hb = live('bookings', t.id).find(b => b.kind === '숙소');
-  h += head('sos', '🆘', '비상 연락') + '<div class="card"><div class="facts">' + (c ? c.sos.map(s => '<div><span>' + esc(s[0]) + '</span><b><a href="tel:' + esc(s[1]) + '">' + esc(s[1]) + '</a></b></div>').join('') : '') +
+  h += head('sos', '🆘', '비상 연락') + '<div class="card"><div class="facts">' + (c ? c.sos.map(s => '<div><span>' + esc(s[0]) + '</span><b>' + telA(s[1]) + '</b></div>').join('') : '') +
     '<div><span>영사콜센터 (24시간, 한국어)</span><b><a href="tel:' + CONSUL + '">' + CONSUL + '</a></b></div>' +
-    sosMore.map(s => '<div><span>' + esc(s[0]) + '<br><small>' + esc(s[2]) + '</small></span><b><a href="tel:' + esc(s[1]) + '">' + esc(s[1]) + '</a></b></div>').join('') +
+    sosMore.map(s => '<div><span>' + esc(s[0]) + '<br><small>' + esc(s[2]) + '</small></span><b>' + telA(s[1], t.country) + '</b></div>').join('') +
     (hb ? '<div><span>우리 숙소</span><b>' + esc(hb.title) + (hb.place ? '<br><small>' + esc(hb.place) + '</small>' : '') + '</b></div>' : '') +
-    live('bookings', t.id).filter(b => b.kind === '보험').map(b => '<div><span>여행자보험 · 해외 도움</span><b>' + esc(b.provider || b.title) + (b.phone ? '<br><a href="tel:' + esc(b.phone) + '">' + esc(b.phone) + '</a>' : '<br><small>보험사 앱 → 해외 사고·병원 도움</small>') + (b.code ? '<br><small>증권 ' + esc(b.code) + '</small>' : '') + '</b></div>').join('') +
+    live('bookings', t.id).filter(b => b.kind === '보험').map(b => '<div><span>여행자보험 · 해외 도움</span><b>' + esc(b.provider || b.title) + (b.phone ? '<br>' + telA(b.phone, 'KR') : '<br><small>보험사 앱 → 해외 사고·병원 도움</small>') + (b.code ? '<br><small>증권 ' + esc(b.code) + '</small>' : '') + '</b></div>').join('') +
     '<div><span>카드를 잃어버렸을 때</span><b><small>카드사 앱 → 분실 신고 (해외에서도 24시간) · 트래블카드는 앱에서 바로 잠그기</small></b></div>' +
     '<div><span>가족 모임 장소 (길을 잃으면)</span><b>' + esc(t.meet || '숙소 앞에서 만나요') + '</b></div></div><div class="muted small" style="margin-top:8px">전화번호를 누르면 바로 걸려요. 해외에서 한국 번호로 걸 땐 요금이 붙어요.</div></div></div>';
   // 서류
@@ -3446,7 +3454,7 @@ function lateGo(t, n) {
 function printPlan(t) {
   const days = daysOf(t), hb = hotelOf(t), c = countryOf(t), strip = x => String(x || '').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
   let h = '<h1>' + esc(t.title) + ' <small>' + esc(t.start + ' ~ ' + t.end) + '</small></h1>';
-  h += '<div class="pp-box"><b>숙소</b> ' + esc(hb ? hb.title : '') + '<br><b style="font-size:15pt">' + esc(hb ? (hb.jaAddr || hotelAddr(hb)) : '') + '</b>' + (hb && hb.phone ? ' · ☎ ' + esc(hb.phone) : '') + '<br><b>비상</b> 경찰 110 · 구급·화재 119 · 영사콜센터 +82-2-3210-0404 (24시간 한국어)' + (t.meet ? '<br><b>만날 곳</b> ' + esc(t.meet) : '') + '</div>';
+  h += '<div class="pp-box"><b>숙소</b> ' + esc(hb ? hb.title : '') + '<br><b style="font-size:15pt">' + esc(hb ? (hb.jaAddr || hotelAddr(hb)) : '') + '</b>' + (hb && hb.phone ? ' · ☎ ' + esc(telFix(hb.phone, t.country).s) : '') + '<br><b>비상</b> 경찰 110 · 구급·화재 119 · 영사콜센터 +82-2-3210-0404 (24시간 한국어)' + (t.meet ? '<br><b>만날 곳</b> ' + esc(t.meet) : '') + '</div>';
   days.forEach((d, k) => {
     const L2 = live('items', t.id).filter(i => i.date === d && !i.skip).sort(byTime), b = (t.bring || {})[d];
     h += '<h2>' + (k + 1) + '일째 · ' + esc(md(d)) + '</h2><table><tbody>' + L2.map(i => '<tr><td class="tm">' + esc(i.time || '') + '</td><td><b>' + esc(strip(i.title)) + '</b>' + (i.go && i.go.ja ? '<div class="ja">🚕 ' + esc(i.go.ja) + '</div>' : '') + (i.go && i.go.s ? '<div class="go">' + esc(i.go.s) + '</div>' : '') + '</td></tr>').join('') + '</tbody></table>' +
@@ -3492,14 +3500,14 @@ function hotelAddr(hb) {
 function sosOpen(t) {
   const c = countryOf(t), sosMore = (typeof GUIDE !== 'undefined' && GUIDE.SOS_MORE && GUIDE.SOS_MORE[t.country]) || [], hb = hotelOf(t);
   const ins = live('bookings', t.id).filter(b => b.kind === '보험');
-  const call_ = (ico, name, num, sub, cls) => '<a class="sos-call' + (cls ? ' ' + cls : '') + '" href="tel:' + esc(num) + '"><span class="sc-ic">' + ico + '</span><span class="sc-t"><b>' + esc(name) + '</b><small>' + esc(sub || num) + '</small></span><span class="sc-n num">' + esc(num) + '</span></a>';
+  const call_ = (ico, name, num, sub, cls, cc) => { const f = telFix(num, cc || t.country); return '<a class="sos-call' + (cls ? ' ' + cls : '') + '" href="' + esc(f.h) + '"><span class="sc-ic">' + ico + '</span><span class="sc-t"><b>' + esc(name) + '</b><small>' + esc(sub || f.s) + '</small>' + (f.s.length > 6 ? '<span class="sc-n2 num">☎ ' + esc(f.s) + '</span>' : '') + '</span>' + (f.s.length > 6 ? '' : '<span class="sc-n num">' + esc(f.s) + '</span>') + '</a>'; }; // 긴 국제 번호는 이름 아래 줄로(좁은 폴드 화면에서 설명이 한 글자씩 꺾이던 것, 2026-11-29)
   let h = '<h2>🆘 도움이 필요해요</h2><div class="sos-grid">';
   if (c && c.sos) c.sos.forEach(s => { h += call_(/경찰/.test(s[0]) ? '🚓' : '🚑', s[0], s[1], s[0] === '경찰' ? '사고·도난·길 잃음' : '아프거나 다쳤을 때 · 불', 'big'); });
   h += call_('🇰🇷', '영사콜센터', CONSUL, '한국어 24시간 · 여권 분실·사건 사고', 'big');
   sosMore.forEach(s => { h += call_(/영사관/.test(s[0]) ? '🏛️' : /구급/.test(s[0]) ? '🩺' : 'ℹ️', s[0], s[1], s[2]); });
-  ins.forEach(b => { h += b.phone ? call_('🛡️', (b.provider || '보험사') + ' 해외 도움', b.phone, '병원·사고 접수') : '<div class="sos-call"><span class="sc-ic">🛡️</span><span class="sc-t"><b>' + esc(b.provider || '여행자보험') + '</b><small>보험사 앱 → 해외 사고·병원 도움' + (b.code ? ' · 증권 ' + esc(b.code) : '') + '</small></span></div>'; });
+  ins.forEach(b => { h += b.phone ? call_('🛡️', (b.provider || '보험사') + ' 해외 도움', b.phone, '병원·사고 접수', '', 'KR') : '<div class="sos-call"><span class="sc-ic">🛡️</span><span class="sc-t"><b>' + esc(b.provider || '여행자보험') + '</b><small>보험사 앱 → 해외 사고·병원 도움' + (b.code ? ' · 증권 ' + esc(b.code) : '') + '</small></span></div>'; });
   if (hb && hb.phone) h += call_('🏨', '우리 숙소', hb.phone, hb.title);
-  h += '</div><button class="btn pri big" style="width:100%;margin-top:12px" data-act="taxi">🚕 택시에 숙소 주소 보여 주기</button>' +
+  h += '</div>' + (c && c.n === '일본' ? '<div class="sos-roam"><b>📵 로밍 휴대폰은 110이 안 걸릴 때가 있어요</b><span>오사카부 경찰 안내예요. 안 걸리면 ① 가까운 가게·호텔 직원에게 「110番お願いします(햐쿠토오반 오네가이시마스)」 ② 공중전화의 빨간 긴급 단추(돈 없이 110·119) ③ 위의 일본 관광 안내(24시간·한국어)에 전화해요.</span><span>단추를 누르면 바로 걸려요. 일본 번호는 앱이 <b class="num">+81</b>을 붙여 걸어요.</span></div>' : '') + '<button class="btn pri big" style="width:100%;margin-top:12px" data-act="taxi">🚕 택시에 숙소 주소 보여 주기</button>' +
     '<div class="card" style="margin-top:12px"><b>가족 모임 장소 (길을 잃으면)</b><div style="font-size:17px;margin-top:4px">' + esc(t.meet || '숙소 앞에서 만나요') + '</div><div class="muted small" style="margin-top:6px">카드를 잃어버리면 카드사 앱 → 분실 신고(24시간). 트래블카드는 앱에서 바로 잠가요.</div></div>' +
     '<div class="sheet-acts"><button class="btn" data-act="sos-book">수첩의 비상 연락 모두</button><button class="btn" data-act="sheet-close">닫기</button></div>';
   openSheet(h);
@@ -3549,7 +3557,7 @@ function taxiOpen(t, it) {
   const map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr || hb.title);
   openSheet('<div class="taxi-card"><div class="taxi-ja">この住所までお願いします</div><div class="taxi-ko">이 주소로 가 주세요</div>' +
     '<div class="taxi-name">' + esc(hb.title) + '</div><div class="taxi-addr">' + esc(addr || '주소가 아직 없어요') + '</div>' +
-    (hb.phone ? '<div class="taxi-tel">☎ <a href="tel:' + esc(hb.phone) + '">' + esc(hb.phone) + '</a></div>' : '') + '</div>' +
+    (hb.phone ? '<div class="taxi-tel">☎ ' + telA(hb.phone, t.country) + '</div>' : '') + '</div>' +
     (!ja ? '<div class="alert" style="--cc:var(--sun);margin-top:10px"><span><b>일본어 주소를 넣어 두면 더 좋아요</b><span>예약 확인 메일·지도의 일본어 주소(大阪市西成区…)를 붙여 넣으면 기사님께 그대로 보여 드릴 수 있어요.</span></span></div><button class="btn" style="width:100%;margin-top:8px" data-act="taxi-ja">일본어 주소 넣기</button>' : '') +
     taxiAppsHtml({ lat: hb.lat, lng: hb.lng, name: hb.jaAddr || hb.title }) + TAXI_HOW +
     '<div class="sheet-acts"><button class="btn" data-act="taxi-copy" data-v="' + esc(addr) + '">주소 복사</button><a class="btn" href="' + map + '" target="_blank" rel="noopener">지도</a><button class="btn pri" data-act="sheet-close">닫기</button></div>');
@@ -3630,6 +3638,10 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '8.3', d: '2026-11-29', title: '전화와 일정 카드', items: [
+    ['call', 'var(--warn)', '눌러서 바로 전화', '일본 번호(숙소·식당·영사관)는 앱이 +81을 붙여 걸어서 로밍 휴대폰으로도 연결돼요. 110·119는 그대로 걸어요. 일정 메모 속 전화번호도 누르면 걸려요.'],
+    ['sos', 'var(--coral)', '110이 안 걸릴 때', '로밍 휴대폰은 110이 안 걸릴 때가 있어요. 「도움이 필요해요」에 그럴 때 할 일(가게 직원·공중전화 빨간 단추·한국어 24시간 안내)을 적어 두었어요.'],
+    ['plan', 'var(--sky)', '일정 카드는 눌러서 펼쳐요', '스크롤하다 멈추면 저절로 펼쳐지던 것을 없앴어요. 접힌 카드를 누르면 펼쳐지고, 한 번 더 누르면 자세히 보여요. 컴퓨터에선 마우스를 올려도 펼쳐져요.']] },
   { v: '8.2', d: '2026-11-28', title: '지갑과 일정 날씨', items: [
     ['wallet', 'var(--sky)', '애플 지갑 같은 티켓', '지갑의 티켓이 아이폰 지갑처럼 색 카드로 겹쳐 있어요. 맨 앞 카드에는 이름·시간·번호가 보이고, 누르면 QR이 크게 열려요.'],
     ['sun', 'var(--sun)', '일정마다 그 시각 날씨', '일정 카드의 시각 아래에 그 자리·그 시각의 날씨와 기온이 보여요. 비 올 확률이 높으면 💧로 알려 줘요. 여행 16일 전(12/13쯤)부터 나와요.']] },
