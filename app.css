@@ -1928,3 +1928,23 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 :root[data-theme="dark"] .tr-quick{background:linear-gradient(135deg,#2F62C4,#3B78D8)!important}
 :root[data-theme="dark"] .seg button.on,:root[data-theme="dark"] .wseg button.on{background:linear-gradient(180deg,#364660,#2C3A50);color:var(--ink);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 0 0 1px rgba(255,255,255,.08),0 3px 10px rgba(0,0,0,.3)}
 :root[data-theme="dark"] .leaflet-tile-pane{filter:brightness(.82) saturate(.9)}
+/* 어두운 화면 아래 메뉴 — 밝은 유리가 그대로 남아 글자·그림이 안 보이던 것(팀장님 사진 2026-11-29) */
+:root[data-theme="dark"] .nav{background:linear-gradient(180deg,rgba(32,43,58,.9),rgba(22,31,43,.86));box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,255,255,.1),0 10px 30px rgba(0,0,0,.5)}
+:root[data-theme="dark"] .nav::before{background:linear-gradient(112deg,rgba(255,255,255,.08) 0%,rgba(255,255,255,0) 30%,rgba(255,255,255,0) 70%,rgba(255,255,255,.05) 100%)}
+:root[data-theme="dark"] .nav button{color:#B8C2CE}
+:root[data-theme="dark"] .nav button.on{color:#FF9C7E}
+:root[data-theme="dark"] .nav .plus{box-shadow:inset 0 1.5px 1px rgba(255,255,255,.45),inset 0 -2px 4px rgba(150,40,10,.3),0 10px 22px rgba(0,0,0,.45),0 0 0 5px #18212D}
+:root[data-theme="dark"] .nav{border-color:rgba(255,255,255,.12)}
+:root[data-theme="dark"] .sheet-card{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(255,255,255,.08),0 -10px 40px rgba(0,0,0,.5)}
+/* 지갑 티켓 겹침 (2026-11-29 팀장님 「모서리 양쪽 뒤가 이렇게 보이니 이상해 · 티켓이 뽑힌 것처럼」)
+   ① 뒤에 깔린 카드의 그림 띠가 앞 카드 둥근 모서리 사이로 비치던 것 → 뒤 카드는 그림 띠를 감춰 카드 색만
+   ② 보이는 머리 줄 = 뜯어 낸 티켓 쪽: 양 끝 반달 홈 + 절취선 + 앞 카드가 드리우는 옅은 그늘(한 장씩 뽑혀 나온 느낌) */
+.wl-stack .wl-card.aw:not(.last) .aw-strip{visibility:hidden}
+.wl-stack .wl-card.aw:not(.last){
+  /* 반달 홈을 62px(겹친 간격)마다 되풀이 — 뒤 카드에도 같은 자리에 홈이 있어 홈 사이로 바탕이 보임 */
+  -webkit-mask:radial-gradient(circle at 0 54px,transparent 7px,#000 7.6px) left top/51% 62px repeat-y,radial-gradient(circle at 100% 54px,transparent 7px,#000 7.6px) right top/51% 62px repeat-y;
+  mask:radial-gradient(circle at 0 54px,transparent 7px,#000 7.6px) left top/51% 62px repeat-y,radial-gradient(circle at 100% 54px,transparent 7px,#000 7.6px) right top/51% 62px repeat-y}
+.wl-stack .wl-card.aw:not(.last) .aw-h{position:relative;height:54px;margin-bottom:8px}
+.wl-stack .wl-card.aw:not(.last) .aw-h::after{content:"";position:absolute;left:14px;right:14px;bottom:0;border-bottom:1.5px dashed rgba(255,255,255,.38)}
+.wl-stack .wl-card.aw:not(.last) .aw-h::before{content:"";position:absolute;left:0;right:0;bottom:-8px;height:8px;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.28));pointer-events:none}
+.wl-stack .wl-card.aw+.wl-card.aw{box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 -3px 8px rgba(0,0,0,.16),0 10px 24px rgba(0,0,0,.18)}
