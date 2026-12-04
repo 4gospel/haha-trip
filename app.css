@@ -1962,3 +1962,27 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 .dev-row .btn{flex:0 0 auto}
 .sec-log{display:flex;flex-direction:column;gap:6px;margin-top:8px;font-size:13px;line-height:1.45}
 .sec-log small{color:var(--soft);margin-right:4px}
+/* 일정 「하루씩」 — 위에 붙는 작은 날짜 단추 · 옆으로 밀어 다른 날 (2026-12-04 팀장님) */
+.daypin{position:fixed;left:50%;top:0;z-index:19;display:flex;gap:4px;padding:4px;margin-top:6px;border-radius:999px;background:var(--glass-regular,var(--card));box-shadow:var(--glass-edge-sm,var(--sh));-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);
+  transform:translate(-50%,-14px);opacity:0;pointer-events:none;transition:opacity .18s ease,transform .22s ease;max-width:calc(100% - 24px)}
+.daypin.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.daypin button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:52px;min-height:40px;padding:3px 10px;border-radius:999px;line-height:1.1;color:var(--ink)}
+.daypin button small{font-size:10.5px;color:var(--muted);font-weight:600}
+.daypin button b{font-size:13.5px;font-weight:800;white-space:nowrap}
+.daypin button.on{background:linear-gradient(160deg,var(--sky),#3A6FD8);color:#fff}
+.daypin button.on small{color:rgba(255,255,255,.85)}
+.daypin .dp-ar{min-width:40px;font-size:22px;font-weight:700;color:var(--sky)}
+.daypin .dp-ar:disabled{opacity:.3}
+@media (max-width:360px){.daypin button{min-width:0;padding:3px 7px}.daypin button b{font-size:12.5px}}
+@media (min-width:1100px){.daypin{display:none}}
+.dayview.slide-l{animation:dvL .26s ease}
+.dayview.slide-r{animation:dvR .26s ease}
+.dayview.bump{animation:dvBump .3s ease}
+@keyframes dvL{from{opacity:.2;transform:translateX(42px)}to{opacity:1;transform:none}}
+@keyframes dvR{from{opacity:.2;transform:translateX(-42px)}to{opacity:1;transform:none}}
+@keyframes dvBump{30%{transform:translateX(10px)}60%{transform:translateX(-6px)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.dayview.slide-l,.dayview.slide-r,.dayview.bump{animation:none}.daypin{transition:none}}
+.dayswipe-tip{display:flex;justify-content:space-between;gap:8px;margin:14px 2px 0;font-size:12.5px}
+.dayswipe-tip span{flex:1;text-align:center;opacity:.75}
+@media (min-width:1100px){.dayswipe-tip{display:none}}
+.av.tk-fam{display:inline-flex;align-items:center;justify-content:center;background:#FFE9D6;font-size:15px;line-height:1}

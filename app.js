@@ -769,7 +769,7 @@ document.addEventListener('error', e => { const t = e.target; if (!t || t.tagNam
 document.addEventListener('click', e => { if (e.target && e.target.id === 'rerender') { location.hash = '#/'; location.reload(); } });
 document.querySelectorAll('link[media="print"][data-late]').forEach(l => { l.media = 'all'; }); // 글꼴 늦게 붙이기(index.html의 onload 대신)
 function render() {
-  try { render_(); fixOrphans($('#app')); tlWatch(); } catch (e) {
+  try { render_(); fixOrphans($('#app')); tlWatch(); dayPinWatch(); } catch (e) {
     console.error(e);
     const app = $('#app'); if (app) app.innerHTML = '<div class="wrap"><div class="card" style="margin-top:40px"><b>화면을 그리다 문제가 생겼어요</b><div class="muted" style="margin:6px 0 12px">기록은 안전해요. 아래를 눌러 다시 열어 주세요.</div><button class="btn pri" id="rerender">처음 화면으로 다시 열기</button></div></div>';
   }
@@ -1729,6 +1729,12 @@ function planTab(t) {
     const di = items.filter(i => i.date === d), all = di.length && di.every(i => i.done);
     return '<button class="day ' + (d === sel ? 'on' : '') + '" data-act="day" data-v="' + d + '"><small>' + (k + 1) + '일째</small><b class="num">' + esc(md(d)) + '</b>' + (wxd[d] && wxd[d].max != null ? '<span class="dwx">' + wxi(wxd[d].code, 22) + wxd[d].max + '°</span>' : '') + (all ? stampHtml('다녀옴', 'mini') : '') + '</button>';
   }).join('') + '</div>';
+  // 내려 읽을 때 위에 붙는 작은 날짜 단추 · 옆으로 밀어 다른 날(팀장님 2026-12-04) — dayPinWatch·daySwipe
+  const k0 = days.indexOf(sel), dn = d => { const x = new Date(d + 'T12:00:00'); return '일월화수목금토'[x.getDay()]; };
+  h += '<div class="daypin" aria-hidden="true">' + (days.length <= 5
+    ? days.map((d, k) => '<button class="' + (d === sel ? 'on' : '') + '" data-act="day-pin" data-v="' + d + '" tabindex="-1"><small>' + (k + 1) + '일째</small><b class="num">' + esc(md(d)) + '</b></button>').join('')
+    : '<button class="dp-ar" data-act="day-pin" data-v="' + esc(days[k0 - 1] || '') + '"' + (k0 ? '' : ' disabled') + ' tabindex="-1">‹</button><button class="on" data-act="day-top" tabindex="-1"><small>' + (k0 + 1) + '일째</small><b class="num">' + esc(md(sel)) + ' (' + dn(sel) + ')</b></button><button class="dp-ar" data-act="day-pin" data-v="' + esc(days[k0 + 1] || '') + '"' + (k0 < days.length - 1 ? '' : ' disabled') + ' tabindex="-1">›</button>') + '</div>';
+  const head = h, anim = UI.dayAnim ? ' slide-' + UI.dayAnim : ''; UI.dayAnim = ''; h = '';
   let list = items.filter(i => i.date === sel).sort(byTime);
   const sum = list.reduce((s, i) => s + itemCost(i), 0);
   const dayAll = items.filter(i => i.date === sel); if (dayAll.length && dayAll.every(i => i.done)) h += '<div class="daydone">' + stampHtml(md(sel) + ' 다녀옴', 'big') + '<span>이날 일정을 모두 다녀왔어요!</span></div>';
@@ -1745,8 +1751,48 @@ function planTab(t) {
   if (daySum) h += '<div class="daycost num"><span>' + ic('wallet') + '이날 예상</span><b>' + nn + '명 ' + comma(daySum * nn) + unit(t.cur) + '</b>' + (t.cur !== 'KRW' ? '<em>≈ ' + manWon(toWon(t, daySum * nn)) + '</em>' : '') + '<small>1인 ' + comma(daySum) + unit(t.cur) + '</small></div>';
   h += list.length || past ? past + tlList(t, list) + '<div class="muted num" style="text-align:right;margin-top:10px">이날 예상 ' + nn + '명 ' + comma(daySum * nn) + unit(t.cur) + (t.cur !== 'KRW' ? ' (≈ ' + manWon(toWon(t, daySum * nn)) + ')' : '') + ' · 1인 ' + comma(daySum) + unit(t.cur) + '</div>'
     : '<div class="card empty"><div class="art">🗺️</div><b>이날 일정이 비어 있어요</b>「가고 싶은 곳」에서 골라 넣거나 ＋로 더해요.</div>';
-  return h;
+  if (days.length > 1) h += '<div class="dayswipe-tip muted small">' + (k0 > 0 ? '‹ ' + esc(md(days[k0 - 1])) : '') + '<span>옆으로 밀면 다른 날</span>' + (k0 < days.length - 1 ? esc(md(days[k0 + 1])) + ' ›' : '') + '</div>';
+  return head + '<div class="dayview' + anim + '" data-day="' + sel + '">' + h + '</div>';
 }
+/* 일정 「하루씩」 — 위에 붙는 날짜 단추(.daypin): 날짜 줄(.days)이 머리 줄 밑으로 지나가면 보임 */
+function dayPinWatch() {
+  const d = $('.days'), pin = $('.daypin'); if (!d || !pin) return;
+  const tb = $('.topbar'), top = tb ? tb.getBoundingClientRect().bottom : 0;
+  pin.style.top = Math.max(0, Math.round(top)) + 'px';
+  const on = d.getBoundingClientRect().bottom < top + 2;
+  if (pin.classList.contains('on') !== on) { pin.classList.toggle('on', on); pin.setAttribute('aria-hidden', on ? 'false' : 'true'); pin.querySelectorAll('button').forEach(b => b.tabIndex = on ? 0 : -1); }
+}
+let DP_RAF = 0;
+window.addEventListener('scroll', () => { if (DP_RAF) return; DP_RAF = requestAnimationFrame(() => { DP_RAF = 0; dayPinWatch(); }); }, { passive: true });
+window.addEventListener('resize', () => dayPinWatch(), { passive: true });
+/** 다른 날로 — dir: 'l'(다음 날, 왼쪽으로 밀기) · 'r'(앞날) · 내려 읽던 중이면 그날 첫머리로 */
+function dayGo(tid, d, dir) {
+  if (!d) return;
+  const pinned = !!($('.daypin.on'));
+  UI.day[tid] = d; UI.showPast = false; UI.dayAnim = dir || ''; render();
+  if (pinned) { const v = $('.dayview'), tb = $('.topbar'), pin = $('.daypin'); if (v) { const off = (tb ? tb.getBoundingClientRect().bottom : 0) + (pin ? pin.offsetHeight + 8 : 56); window.scrollTo(0, Math.max(0, window.scrollY + v.getBoundingClientRect().top - off)); } }
+  dayPinWatch();
+}
+/* 옆으로 밀어 다른 날 — 「하루씩」 보기에서만. 지도·가로로 넘기는 칸·글 칸·창 위에서는 하지 않음, 화면 양쪽 끝(뒤로가기 몸짓)도 비움 */
+(() => {
+  let sx = -1, sy = 0, st = 0;
+  const hScroll = el => { for (let x = el; x && x !== document.body; x = x.parentElement) { if (x.scrollWidth > x.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true; } return false; };
+  document.addEventListener('touchstart', e => {
+    sx = -1; if (e.touches.length !== 1 || TKV || !$('#sheet').hidden || !$('.dayview')) return;
+    const p = e.touches[0], tg = e.target;
+    if (p.clientX < 28 || p.clientX > innerWidth - 28) return;
+    if (tg.closest('.days, .daypin, #dmap, .leaflet-container, .tmap-wrap, input, textarea, select, [contenteditable], .noswipe') || hScroll(tg)) return;
+    sx = p.clientX; sy = p.clientY; st = Date.now();
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (sx < 0) return; const p = e.changedTouches[0], dx = p.clientX - sx, dy = p.clientY - sy, dt = Date.now() - st; sx = -1;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * .55 || dt > 700) return;
+    const v = $('.dayview'), r = route(); if (!v || !r.trip) return;
+    const ds = [...document.querySelectorAll('.days .day')].map(b => b.dataset.v), k = ds.indexOf(v.dataset.day), to = ds[k + (dx < 0 ? 1 : -1)];
+    if (!to) { v.classList.remove('bump'); void v.offsetWidth; v.classList.add('bump'); return; }
+    buzz(); dayGo(r.trip, to, dx < 0 ? 'l' : 'r');
+  }, { passive: true });
+})();
 function schedTable(t, days, items) {
   let rows = '', total = 0; const NN = (t.members || []).length || 1;
   [...days, ''].forEach(d => {
@@ -1990,6 +2036,9 @@ const TKDB = (() => { let p; return () => p || (p = new Promise((res, rej) => { 
 async function tkGet(id) { try { const db = await TKDB(); return await new Promise(res => { const q = db.transaction('img').objectStore('img').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
 async function tkPut(id, v) { try { const db = await TKDB(); await new Promise((res, rej) => { const tx = db.transaction('img', 'readwrite'); tx.objectStore('img').put(v, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); TK_HAVE.add(id); return true; } catch (e) { return false; } }
 const tkNm = n => String(n || '');
+/** 통합 티켓 — 한 장으로 가족 모두 타는 표(트립닷컴 유람선 바우처, 2026-12-04 팀장님 「모두에게 보이도록」): who = '가족 모두' → 누구 지갑에나 보임 */
+const TK_FAM = '가족 모두', tkFam = q => !!q && q.who === TK_FAM, tkSees = q => tkAll() || q.who === ME || tkFam(q);
+const tkAv = (n, sz) => n === TK_FAM ? '<span class="av tk-fam"' + (sz ? ' style="width:' + sz + 'px;height:' + sz + 'px"' : '') + ' aria-label="가족 모두">👨‍👩‍👧‍👦</span>' : av(n, sz);
 /** 지갑은 개인용 — 임요한만 가족 모두의 표를 봄(팀장님 2026-11-26), 다른 사람은 자기 표만 */
 const TK_ADMIN = () => roleName('아빠') || '\u0000'; // 지갑 전체를 보는 사람 = 아빠
 const tkAll = () => ME === TK_ADMIN() || (t => !!t && COUPLE().includes(ME) && !(t.members || []).includes(TK_ADMIN()))(curTrip()); // 아빠가 안 가는 여행이면 엄마가 가족 표를 챙김(시뮬레이션 2026-11-29)
@@ -2082,7 +2131,7 @@ function tkPassHtml(e, codeHtml, mini) {
   const art = TK_ART.includes(tp) ? ';--art:url(img/tk-' + tp + '.webp)' : '';
   return '<div class="tpass t-' + tp + (art ? ' art' : '') + (mini ? ' mini' : '') + '" style="--wc:' + col + art + '">' +
     '<div class="tp-top"><div class="tp-row1"><span class="tp-ic">' + tkIcon(b, e.lb, tp) + '</span><span class="tp-lb"><b>' + esc(e.lb) + '</b><small>' + esc(b.provider || T.n) + '</small></span><span class="tp-date"><b class="num">' + esc(b.date ? md(b.date) : '') + '</b><small class="num">' + esc(f.slot || f.board || tkWhen(D.trips[b.trip] || { id: b.trip }, b, e.lb) || '') + '</small></span></div>' +
-    head + '<div class="tp-fields"><div><small>이름</small><b>' + esc(q.who || '') + (fam_.role ? ' <i>' + esc(fam_.role) + '</i>' : '') + '</b></div>' + rows.map(([k, n]) => '<div><small>' + esc(n) + '</small><b>' + esc(f[k]) + '</b></div>').join('') + '</div></div>' +
+    head + '<div class="tp-fields"><div><small>이름</small><b>' + esc(tkFam(q) ? '가족 모두' + (q.f && q.f.pax ? ' · ' + q.f.pax : '') : q.who || '') + (fam_.role ? ' <i>' + esc(fam_.role) + '</i>' : '') + '</b></div>' + rows.map(([k, n]) => '<div><small>' + esc(n) + '</small><b>' + esc(f[k]) + '</b></div>').join('') + '</div></div>' +
     (f.warn ? '<div class="tp-warn">⚠️ ' + esc(f.warn) + '</div>' : '') +
     '<div class="tp-tear"></div><div class="tp-bot">' + (codeHtml || '') + (q.code ? '<div class="tp-code num">' + esc(q.code) + '</div>' : '') + '</div></div>';
 }
@@ -2147,7 +2196,7 @@ function tkEntries(t, who) {
   const bk = live('bookings', t.id).filter(b => tkList(b).length || (b.tkNeed || []).length).sort((a, b) => ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || '')));
   const out = [];
   bk.forEach(b => {
-    const need = b.tkNeed || [], l = tkList(b).filter(q => !who || q.who === who);
+    const need = b.tkNeed || [], l = tkList(b).filter(q => !who || q.who === who || tkFam(q));
     const ord = lb => { const k = need.indexOf(lb); return k < 0 ? 99 : k; };
     l.slice().sort((x, y) => ord(tkLabel(b, x)) - ord(tkLabel(b, y))).forEach(q => out.push({ b, q, lb: tkLabel(b, q) }));
     if (who) need.forEach(lb => { if (!l.some(q => tkLabel(b, q) === lb)) out.push({ b, miss: lb, lb }); });
@@ -2181,11 +2230,11 @@ function tkWallet(t, page) {
       '<div class="aw-h"><span class="aw-ic">' + tkIcon(e.b, e.lb) + '</span><b class="aw-lb">' + esc(e.lb) + '</b>' + (e.b.date === t0 ? '<em class="aw-today">오늘</em>' : '') + '<span class="aw-d"><small>날짜</small><b class="num">' + esc(e.b.date ? md(e.b.date) : '') + '</b></span></div>' +
       (art ? '<div class="aw-strip"></div>' : '') +
       '<div class="aw-pf"><small>' + esc(e.b.provider || e.b.kind || '') + '</small><b>' + esc(e.b.title) + '</b></div>' +
-      '<div class="aw-fs">' + fld('이름', esc(tkNm(who))) + fld('시간', '<span class="num">' + esc(when || '—') + '</span>') + (e.miss ? fld('상태', e.b.tkWait ? '발급 전' : '아직 없음') : e.q.code ? fld('번호', '<span class="num">' + esc(e.q.code) + '</span>') : fld('상태', has ? '저장됨' : '받는 중')) + '</div>' +
+      '<div class="aw-fs">' + fld('이름', esc(e.q && tkFam(e.q) ? '가족 모두 · 한 장' : tkNm(who))) + fld('시간', '<span class="num">' + esc(when || '—') + '</span>') + (e.miss ? fld('상태', e.b.tkWait ? '발급 전' : '아직 없음') : e.q.code ? fld('번호', '<span class="num">' + esc(e.q.code) + '</span>') : fld('상태', has ? '저장됨' : '받는 중')) + '</div>' +
       '<div class="aw-qr">' + (e.miss ? '<span class="aw-miss">' + (e.b.tkWait ? '⏳ ' + esc(e.b.tkWait) : '＋ 눌러서 티켓 넣기') + '</span>' : '<i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 5.5h2v2h-2zM16.5 5.5h2v2h-2zM5.5 16.5h2v2h-2zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 18h2v3h-2z" fill="currentColor"/></svg></i><span>' + (has ? '눌러서 크게 보기' : '받는 중이에요') + '</span>') + '</div></button>';
   };
   let h = '<div class="sec wl"><div class="sec-h"><h3 class="ih">' + ib('wallet', 'var(--c-관광)', 1) + esc(tkNm(who)) + ' 지갑' + '</h3><span class="muted small">인터넷 없이도 열려요</span></div>' +
-    (!tkAll() ? '' : '<div class="wl-who">' + mem.map(m => '<button class="' + (m === who ? 'on' : '') + '" data-act="tk-who" data-v="' + esc(m) + '">' + av(m, 28) + '<span>' + esc(tkNm(m)) + '</span><em class="num">' + all.filter(e => e.q.who === m && !tkPast(e)).length + '</em></button>').join('') + '</div>');
+    (!tkAll() ? '' : '<div class="wl-who">' + mem.map(m => '<button class="' + (m === who ? 'on' : '') + '" data-act="tk-who" data-v="' + esc(m) + '">' + av(m, 28) + '<span>' + esc(tkNm(m)) + '</span><em class="num">' + all.filter(e => (e.q.who === m || tkFam(e.q)) && !tkPast(e)).length + '</em></button>').join('') + '</div>');
   h += now.length ? '<div class="wl-stack">' + now.map((e, k) => card(e, k, now.length)).join('') + '</div>' : '<div class="card empty">' + esc(tkNm(who)) + '의 티켓이 아직 없어요</div>';
   if (now.some(e => !e.miss)) h += '<button class="btn wl-gate" data-act="tk-me" data-v="' + esc(who) + '">' + tkWhose(who) + ' 차례로 보기</button>';
   if (past.length) h += '<details class="wl-past"><summary>지난 티켓 ' + past.length + '</summary><div class="wl-stack">' + past.map((e, k) => card(e, k, past.length)).join('') + '</div></details>';
@@ -2193,11 +2242,11 @@ function tkWallet(t, page) {
 }
 /* 예약 카드 아래 — 표 이름마다 「가족 모두」로 보여주기 · 넣기 */
 function tkStrip(t, b) {
-  const l = tkList(b).filter(q => tkAll() || q.who === ME), need = b.tkNeed || [];
+  const l = tkList(b).filter(tkSees), need = b.tkNeed || [];
   if (!l.length && !need.length) return b.kind === '숙소' || b.kind === '보험' || b.kind === '주차' ? '' : '<button class="tk-add" data-act="tk-add" data-v="' + esc(b.id) + '">' + ic('plus') + '사람마다 티켓(QR) 넣기</button>';
   const lbs = [...new Set(need.concat(l.map(q => tkLabel(b, q))))], n = tkAll() ? ((D.trips[b.trip] || {}).members || [1, 2, 3, 4]).length : 1;
   return '<div class="tk-strip">' + lbs.map(lb => { const c = l.filter(q => tkLabel(b, q) === lb).length;
-    return '<button class="tk-lb" style="--wc:' + tkColor(b, lb) + '" ' + (c ? 'data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '"' : 'data-act="tk-add" data-v="' + esc(b.id) + '"') + '><span>' + tkIcon(b, lb) + '</span><b>' + esc(lb) + '</b><em class="num">' + (!c && b.tkWait ? '발급 전' : c + '/' + n) + '</em></button>'; }).join('') +
+    return '<button class="tk-lb" style="--wc:' + tkColor(b, lb) + '" ' + (c ? 'data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '"' : 'data-act="tk-add" data-v="' + esc(b.id) + '"') + '><span>' + tkIcon(b, lb) + '</span><b>' + esc(lb) + '</b><em class="num">' + (!c && b.tkWait ? '발급 전' : l.some(q => tkFam(q) && tkLabel(b, q) === lb) ? '가족 1장' : c + '/' + n) + '</em></button>'; }).join('') +
     '<button class="tk-edit" data-act="tk-add" data-v="' + esc(b.id) + '" aria-label="티켓 넣기·고치기">' + ic('pen') + '</button></div>';
 }
 /* 오늘 화면 — 지금 쓸 티켓 (애플 지갑이 때맞춰 표를 띄우듯) */
@@ -2241,7 +2290,7 @@ function tkTodayCard(t) {
   const t0 = tkDay(), tm = ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)), nowHM = hm();
   const slots = [];
   live('bookings', t.id).forEach(b => { if (!tkList(b).length || (b.date !== t0 && b.date !== tm)) return;
-    [...new Set((b.tkNeed || []).concat(tkList(b).map(q => tkLabel(b, q))))].forEach(lb => { const l = tkList(b).filter(q => tkLabel(b, q) === lb && (tkAll() || q.who === ME)); if (l.length) slots.push({ b, lb, l, when: tkWhen(t, b, lb), day: b.date }); }); });
+    [...new Set((b.tkNeed || []).concat(tkList(b).map(q => tkLabel(b, q))))].forEach(lb => { const l = tkList(b).filter(q => tkLabel(b, q) === lb && tkSees(q)); if (l.length) slots.push({ b, lb, l, when: tkWhen(t, b, lb), day: b.date }); }); });
   if (!slots.length) return '';
   const today_ = slots.filter(s => s.day === t0).sort((a, b) => (a.when || '99').localeCompare(b.when || '99'));
   // 크게 보여 줄 티켓 = 쓸 시각 60분 전 ~ 40분 뒤만(시뮬레이션 2026-11-29: 10:10에도 09:35 푸드 바우처가 큰 카드로 남아 「지금·다음 일정」을 밀어내던 것). 그 밖엔 작은 칩 줄로
@@ -2251,8 +2300,8 @@ function tkTodayCard(t) {
   if (cur) {
     const have = cur.l.filter(tkReady).length;
     h += '<div class="tk-hero" style="--wc:' + tkColor(cur.b, cur.lb) + '"><div class="tk-h"><span class="wl-ic">' + tkIcon(cur.b, cur.lb) + '</span><span><small>지금 쓸 티켓' + (cur.when ? ' · ' + esc(cur.when) : '') + '</small><b>' + esc(cur.lb) + '</b><span>' + esc(cur.b.title) + '</span></span></div>' +
-      (tkAll() ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 차례로 (' + cur.l.length + '명)</button>' : '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">내 티켓 보여주기</button>') +
-      (!tkAll() ? '' : '<div class="tk-people">' + cur.l.map(q => '<button data-act="tk-me" data-v="' + esc(q.who) + '" data-file="' + esc(q.file) + '">' + av(q.who, 36) + '<span>' + esc(tkNm(q.who)) + '</span></button>').join('') + '</div>') + '<div class="tk-st">' + tkStatus(have, cur.l.length) + '</div></div>';
+      (cur.l.every(tkFam) ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 한 장 보여주기</button>' : tkAll() ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 차례로 (' + cur.l.length + '명)</button>' : '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">내 티켓 보여주기</button>') +
+      (!tkAll() || cur.l.every(tkFam) ? '' : '<div class="tk-people">' + cur.l.map(q => '<button data-act="tk-me" data-v="' + esc(q.who) + '" data-file="' + esc(q.file) + '">' + av(q.who, 36) + '<span>' + esc(tkNm(q.who)) + '</span></button>').join('') + '</div>') + '<div class="tk-st">' + tkStatus(have, cur.l.length) + '</div></div>';
   }
   { const rest = chips;
     if (rest.length) h += '<div class="tk-more">' + (cur ? '' : '<span class="tk-more-h">오늘 티켓</span>') + rest.map(s => '<button data-act="tk-gate" data-v="' + esc(s.b.id) + '" data-label="' + esc(s.lb) + '" style="--wc:' + tkColor(s.b, s.lb) + '"><span>' + tkIcon(s.b, s.lb) + '</span><b>' + esc(s.lb) + '</b><small class="num">' + esc(s.when || '') + '</small></button>').join('') + '</div>';
@@ -2266,7 +2315,7 @@ function tkTodayCard(t) {
 const tkMin = s => { const m = String(s || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 0; };
 /* 보여주기 화면 — 표 한 장씩(화면 전체 그대로 · 잘라 낸 QR은 안 받음), 누르면 크게, 옆으로 밀면 다음 티켓 */
 let TKV = null;
-function tkGate(bid, lb) { const b = D.bookings[bid]; if (!b) return; const l = tkList(b).filter(q => tkLabel(b, q) === lb && (tkAll() || q.who === ME)).map(q => ({ b, q, lb })); const i0 = l.findIndex(e => e.q.who === ME); tkOpen(l, i0 < 0 ? 0 : i0, tkAll() ? 'gate' : 'me', lb + (tkAll() ? ' · 가족 모두' : ' · ' + ME)); }
+function tkGate(bid, lb) { const b = D.bookings[bid]; if (!b) return; const l = tkList(b).filter(q => tkLabel(b, q) === lb && tkSees(q)).map(q => ({ b, q, lb })); const i0 = l.findIndex(e => e.q.who === ME); const fam1 = l.length && l.every(e => tkFam(e.q)); tkOpen(l, i0 < 0 ? 0 : i0, fam1 ? 'me' : tkAll() ? 'gate' : 'me', lb + (fam1 || tkAll() ? ' · 가족 모두' : ' · ' + ME)); }
 function tkMe(t, who, file) { if (!tkAll()) who = ME; const l = tkEntries(t, who).filter(e => e.q && !tkPast(e)); const l2 = l.length ? l : tkEntries(t, who).filter(e => e.q); const i0 = l2.findIndex(e => e.q.file === file); tkOpen(l2, i0 < 0 ? 0 : i0, 'me', tkWhose(who)); }
 const tkWhose = who => tkNm(who) + ' 티켓';
 function tkOpen(list, start, mode, title) {
@@ -2303,7 +2352,7 @@ function tkTurn(d) { if (!TKV) return; const n = TKV.l.length; if (n < 2) return
 async function tkPaint() {
   const el = $('#tkview'); if (!el || !TKV) return;
   const { l, i, mode } = TKV, e = l[i], q = e.q;
-  el.querySelector('.tkv-who').innerHTML = l.map((x, k) => '<button class="' + (k === i ? 'on' : '') + '" data-tk="go" data-v="' + k + '" style="--wc:' + tkColor(x.b, x.lb, tkType(x.b, x.q)) + '">' + (mode === 'gate' ? av(x.q.who, 30) + '<span>' + esc(tkNm(x.q.who)) + '</span>' : '<i>' + tkIcon(x.b, x.lb, tkType(x.b, x.q)) + '</i><span>' + esc(x.lb) + '</span>') + '</button>').join('');
+  el.querySelector('.tkv-who').innerHTML = l.map((x, k) => '<button class="' + (k === i ? 'on' : '') + '" data-tk="go" data-v="' + k + '" style="--wc:' + tkColor(x.b, x.lb, tkType(x.b, x.q)) + '">' + (mode === 'gate' ? tkAv(x.q.who, 30) + '<span>' + esc(tkNm(x.q.who)) + '</span>' : '<i>' + tkIcon(x.b, x.lb, tkType(x.b, x.q)) + '</i><span>' + esc(x.lb) + '</span>') + '</button>').join('');
   el.querySelector('.tkv-dots').innerHTML = l.length > 1 ? l.map((x, k) => '<i class="' + (k === i ? 'on' : '') + '"></i>').join('') : '';
   el.querySelector('.tkv-o').classList.toggle('on', TKV.orig);
   const stage = el.querySelector('.tkv-stage'); stage.classList.remove('zoom');
@@ -2353,7 +2402,7 @@ async function tkEditOne(bid, k) {
 /* 넣기·고치기 — 사진 여러 장을 한꺼번에, 장마다 누구 표·무슨 표인지 고름 */
 async function tkAdd(bid) {
   const b = D.bookings[bid]; if (!b) return;
-  const t = D.trips[b.trip] || {}, mem = tkAll() ? (t.members || []).slice() : [ME];
+  const t = D.trips[b.trip] || {}, mem = (tkAll() ? (t.members || []).slice() : [ME]).concat(TK_FAM);
   const l = tkList(b), sug = [...new Set((b.tkNeed || []).concat(TK_SUGGEST[b.kind] || TK_SUGGEST.기타))];
   const imgs = await Promise.all(l.map(q => tkGet(q.file)));
   const cnt = lb => l.filter(q => tkLabel(b, q) === lb).length;
@@ -2362,7 +2411,7 @@ async function tkAdd(bid) {
     '<div class="field"><label>아직 발급 전이면 (예: 온라인 체크인 뒤 발급)</label><input class="in" id="tk_wait" value="' + esc(b.tkWait || '') + '" placeholder="비우면 발급된 티켓으로 봐요"></div>' +
     '<div class="field"><label>새로 넣을 사진의 티켓 이름</label><div class="opts" id="tk_lb">' + sug.map((s, k) => '<button type="button" class="opt ' + (k === 0 ? 'on' : '') + '" data-opt="' + esc(s) + '">' + esc(s) + (cnt(s) ? ' ' + cnt(s) : '') + '</button>').join('') + '</div></div>' +
     '<button class="btn pri big" id="tk_pick" style="width:100%">' + ic('camera') + '티켓 사진 고르기 (여러 장 한꺼번에)</button>' +
-    '<div class="tk-rows">' + l.map((q, k) => !tkAll() && q.who !== ME ? '' : '<div class="tk-row"><div class="tk-th">' + (imgs[k] ? '<img src="' + imgs[k] + '" alt="">' : '<span>🎟️</span>') + '</div><div class="tk-rb"><input class="in tk-lbin" data-tk-lb="' + k + '" value="' + esc(tkLabel(b, q)) + '" aria-label="티켓 이름"><div class="opts" data-tk-who="' + k + '">' +
+    '<div class="tk-rows">' + l.map((q, k) => !tkSees(q) ? '' : '<div class="tk-row"><div class="tk-th">' + (imgs[k] ? '<img src="' + imgs[k] + '" alt="">' : '<span>🎟️</span>') + '</div><div class="tk-rb"><input class="in tk-lbin" data-tk-lb="' + k + '" value="' + esc(tkLabel(b, q)) + '" aria-label="티켓 이름"><div class="opts" data-tk-who="' + k + '">' +
       mem.map(m => '<button type="button" class="opt ' + (q.who === m ? 'on' : '') + '" data-opt="' + esc(m) + '">' + esc(tkNm(m)) + '</button>').join('') + '</div>' +
       '<input class="in tk-code" data-tk-code="' + k + '" placeholder="티켓 번호 (있으면)" value="' + esc(q.code || '') + '"><div class="tk-rowacts"><span class="' + (q.data ? 'tk-ok' : 'tk-no') + '">' + (q.data ? '✓ ' + (/QR/.test(q.data.f) ? 'QR' : '바코드') + ' 읽음' : '코드 못 찾음') + '</span><button class="linkbtn" data-tk-one="' + k + '">모양·내용</button>' + (!q.data && imgs[k] ? '<button class="linkbtn" data-tk-re="' + k + '">다시 읽기</button>' : '') + '<button class="linkbtn tk-del" data-tk-del="' + k + '">빼기</button></div></div></div>').join('') + '</div>' +
     '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="tk_save">저장</button></div>', el => {
@@ -3364,7 +3413,9 @@ document.addEventListener('click', e => {
     'switch-trip': () => openSheet('<h2>여행 고르기</h2><div class="stack">' + live('trips').sort((x, y) => (y.start || '').localeCompare(x.start || '')).map(tripRow).join('') + '<button class="newtrip" data-act="trip-new">' + ic('plus') + '새 여행 만들기</button></div><div class="sheet-acts"><button class="btn" data-act="home">우리 여행 모두 보기</button></div>'),
     me: () => { ME = v; LS.set('me', v); render(); toast(v + ' 님, 반가워요'); newsCheck(); if (FRESH_LATER) setTimeout(freshCheck, 4000); },
     mode: () => { UI.mode = v; LS.set('mode', v); render(); },
-    day: () => { UI.day[r.trip] = v; UI.showPast = false; render(); },
+    day: () => { const ds = [...document.querySelectorAll('.days .day')].map(b => b.dataset.v), a = ds.indexOf(UI.day[r.trip]), b2 = ds.indexOf(v); UI.day[r.trip] = v; UI.showPast = false; UI.dayAnim = a < 0 || b2 === a ? '' : b2 > a ? 'l' : 'r'; render(); },
+    'day-pin': () => { if (!v) return; const ds = [...document.querySelectorAll('.days .day')].map(b => b.dataset.v), a = ds.indexOf(UI.day[r.trip]), b2 = ds.indexOf(v); dayGo(r.trip, v, b2 === a ? '' : b2 > a ? 'l' : 'r'); },
+    'day-top': () => { const d = $('.days'); if (d) window.scrollTo({ top: Math.max(0, window.scrollY + d.getBoundingClientRect().top - 90), behavior: 'smooth' }); },
     'show-past': () => { UI.showPast = true; render(); },
     reck: () => { UI.recK = v; render(); },
     memk: () => { UI.memK = v; render(); },
@@ -3957,6 +4008,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.2', d: '2026-12-04', title: '유람선 예약 · 일정 넘기기가 쉬워졌어요', items: [
+    ['ticket', 'var(--c-관광)', '도톤보리 유람선 예약 완료', '12/29 20:30 나니와 크루즈를 어른 4명 한 장으로 예약했어요. 지갑 「승선권」은 가족 모두의 휴대폰에 보여요. 타는 곳은 미나토마치 선착장 A — 20:20까지 모여요.'],
+    ['plan', 'var(--sky)', '날짜가 위에 붙어 있어요', '일정을 내려 읽으면 위에 작은 날짜 단추가 붙어 있어요. 누르면 바로 그날로 가요.'],
+    ['check', 'var(--mint)', '옆으로 밀면 다른 날', '일정 「하루씩」에서 화면을 왼쪽으로 밀면 다음 날, 오른쪽으로 밀면 앞날이에요. 지도 위에서는 지도만 움직여요.']
+  ] },
   { v: '9.1', d: '2026-11-30', title: '우리 가족만 들어오게 문을 단단히', items: [
     ['key', 'var(--sun)', '휴대폰에 암호를 남기지 않아요', '처음 한 번 가족 암호로 들어오면 그 휴대폰만의 열쇠가 생기고, 그 뒤로는 열쇠로 들어와요. 휴대폰에 가족 암호가 남지 않아요.'],
     ['phone', 'var(--sky)', '새 휴대폰은 가족 휴대폰이 들여요', '새 휴대폰은 암호만으로는 못 들어와요. 이미 쓰는 가족 휴대폰의 설정 → 「들어온 기기 · 새 기기 들이기」를 누르고 15분 안에 암호를 넣어 주세요.'],
