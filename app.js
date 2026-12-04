@@ -1355,11 +1355,20 @@ function tlSoon(i, now) {
   const m = s2 => { const x = String(s2).match(/(\d{1,2}):(\d{2})/); return x ? +x[1] * 60 + +x[2] : null; }, d = m(i.time) - m(hm());
   return d <= 90 && d >= -60;
 }
+/** 일정 카드 안 티켓 배지(팀장님 2026-12-04) — i.tk = {b, label}로 이어진 표: 누르면 그 표를 바로 엶 · 아직 없으면 「발급 전」·「티켓 넣기」 */
+function tkBadge(i, small) {
+  const b = i && i.tk && D.bookings[i.tk.b]; if (!b || b.del) return '';
+  const lb = i.tk.label, col = tkColor(b, lb), l = tkList(b).filter(q => tkLabel(b, q) === lb && tkSees(q));
+  const cls = 'tk-badge' + (small ? ' sm' : '') + (l.length ? '' : ' wait');
+  if (!l.length) return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-add" data-v="' + esc(b.id) + '"><i>' + (b.tkWait ? '⏳' : '＋') + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + (b.tkWait ? '발급 전' : '티켓 넣기') + '</em>') + '</span>';
+  const n = l.some(tkFam) ? '가족 1장' : tkAll() ? l.length + '명' : '내 티켓';
+  return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '" aria-label="' + esc(lb + ' 티켓 보기') + '"><i>' + tkIcon(b, lb) + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + n + ' · 보기</em>') + '</span>';
+}
 function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
     '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
-    '<div class="meta">' + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
+    '<div class="meta">' + tkBadge(i) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
     '<button class="chk ' + (i.done ? 'on' : '') + '" data-act="item-done" data-v="' + esc(i.id) + '" aria-label="다녀옴 표시">' + (i.done ? ic('check') : '') + '</button></div>';
@@ -1800,7 +1809,7 @@ function schedTable(t, days, items) {
     if (!list.length) return;
     const sum = list.reduce((s, i) => s + itemCost(i), 0); total += sum;
     rows += '<tr class="dayrow"><td colspan="2">' + (d ? (days.indexOf(d) + 1) + '일째 · ' + esc(md(d)) : '날짜 미정') + (sum ? ' <span class="dr-tot num">· ' + NN + '명 ' + comma(sum * NN) + unit(t.cur) + (t.cur !== 'KRW' ? ' ≈ ' + manWon(toWon(t, sum * NN)) : '') + '</span>' : '') + '</td><td class="r num">' + comma(sum) + '</td></tr>';
-    rows += list.map(i => '<tr data-act="item-view" data-v="' + esc(i.id) + '" style="cursor:pointer"><td class="tm num">' + esc(i.time || '') + '</td><td>' + (IT_IMG[itemIcon(i)[0]] ? '<img class="ticon-img" src="img/it-' + IT_IMG[itemIcon(i)[0]] + '.webp" alt="">' : '<span class="ticon" style="--cc:' + itemIcon(i)[1] + '">' + ic(itemIcon(i)[0]) + '</span>') + esc(i.title) +
+    rows += list.map(i => '<tr data-act="item-view" data-v="' + esc(i.id) + '" style="cursor:pointer"><td class="tm num">' + esc(i.time || '') + '</td><td>' + (IT_IMG[itemIcon(i)[0]] ? '<img class="ticon-img" src="img/it-' + IT_IMG[itemIcon(i)[0]] + '.webp" alt="">' : '<span class="ticon" style="--cc:' + itemIcon(i)[1] + '">' + ic(itemIcon(i)[0]) + '</span>') + esc(i.title) + (i.tk ? ' ' + tkBadge(i, true) : '') +
       (i.place ? '<div class="muted" style="font-size:13px;margin-left:15px">' + esc(i.place) + '</div>' : '') + '</td><td class="r num">' + (i.cost ? comma(i.cost) : '') + '</td></tr>').join('');
   });
   if (!rows) return '<div class="card empty">일정이 아직 없어요</div>';
@@ -4008,10 +4017,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
-  { v: '9.2', d: '2026-12-04', title: '유람선 예약 · 일정 넘기기가 쉬워졌어요', items: [
+  { v: '9.2', d: '2026-12-04', title: '유람선 예약 · 일정에서 티켓 바로 열기', items: [
     ['ticket', 'var(--c-관광)', '도톤보리 유람선 예약 완료', '12/29 20:30 나니와 크루즈를 어른 4명 한 장으로 예약했어요. 지갑 「승선권」은 가족 모두의 휴대폰에 보여요. 타는 곳은 미나토마치 선착장 A — 20:20까지 모여요.'],
     ['plan', 'var(--sky)', '날짜가 위에 붙어 있어요', '일정을 내려 읽으면 위에 작은 날짜 단추가 붙어 있어요. 누르면 바로 그날로 가요.'],
-    ['check', 'var(--mint)', '옆으로 밀면 다른 날', '일정 「하루씩」에서 화면을 왼쪽으로 밀면 다음 날, 오른쪽으로 밀면 앞날이에요. 지도 위에서는 지도만 움직여요.']
+    ['check', 'var(--mint)', '옆으로 밀면 다른 날', '일정 「하루씩」에서 화면을 왼쪽으로 밀면 다음 날, 오른쪽으로 밀면 앞날이에요. 지도 위에서는 지도만 움직여요.'],
+    ['ticket', 'var(--coral)', '일정 카드에 티켓 배지', '티켓을 쓰는 일정(비행기·USJ·유람선)에는 카드 안에 티켓 배지가 달려요. 누르면 그 티켓이 바로 열려요. 아직 안 나온 탑승권은 「발급 전」으로 보여요.']
   ] },
   { v: '9.1', d: '2026-11-30', title: '우리 가족만 들어오게 문을 단단히', items: [
     ['key', 'var(--sun)', '휴대폰에 암호를 남기지 않아요', '처음 한 번 가족 암호로 들어오면 그 휴대폰만의 열쇠가 생기고, 그 뒤로는 열쇠로 들어와요. 휴대폰에 가족 암호가 남지 않아요.'],
