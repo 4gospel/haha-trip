@@ -1356,6 +1356,8 @@ function tlSoon(i, now) {
   return d <= 90 && d >= -60;
 }
 /** 일정 카드 안 티켓 배지(팀장님 2026-12-04) — i.tk = {b, label}로 이어진 표: 누르면 그 표를 바로 엶 · 아직 없으면 「발급 전」·「티켓 넣기」 */
+/** 일정 카드의 「📞」 — 가게 전화가 있으면 카드에서 바로 걸기 (12/5) · 0570·0120은 일본 안에서만 걸려 카드에 달지 않음(상세에 안내) */
+function telChip(i, t) { if (!i || !i.tel || i.done || /^0(570|120)/.test(String(i.tel).trim())) return ''; const f = telFix(i.tel, t && t.country); return f.h ? '<a class="tag tel-chip" href="' + esc(f.h) + '" data-stop="1" aria-label="' + esc('전화 ' + f.s) + '">📞 전화</a>' : ''; }
 function tkBadge(i, small) {
   const b = i && i.tk && D.bookings[i.tk.b]; if (!b || b.del) return '';
   const lb = i.tk.label, col = tkColor(b, lb), l = tkList(b).filter(q => tkLabel(b, q) === lb && tkSees(q));
@@ -1368,7 +1370,7 @@ function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
     '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
-    '<div class="meta">' + tkBadge(i) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
+    '<div class="meta">' + tkBadge(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
     '<button class="chk ' + (i.done ? 'on' : '') + '" data-act="item-done" data-v="' + esc(i.id) + '" aria-label="다녀옴 표시">' + (i.done ? ic('check') : '') + '</button></div>';
@@ -1673,6 +1675,7 @@ function itemView(t, i) {
   h += '<div class="iv-rows">' +
     (i.place ? '<div><span>' + ic('pin') + '장소</span><b>' + esc(i.place) + '</b></div>' : '') +
     (i.addr ? '<div><span>' + ic('home') + '주소</span><b>' + esc(i.addr) + ' <button class="linkbtn" data-act="copy-text" data-v="' + esc(i.addr) + '">복사</button></b></div>' : '') +
+    (i.tel ? '<div class="iv-tel"><span>📞 전화</span><b>' + telA(i.tel, t.country) + (/^0(570|120)/.test(String(i.tel).trim()) ? ' <small>(일본 안에서만 걸리는 번호)</small>' : ' <small>(누르면 바로 걸려요 · 로밍 요금)</small>') + '</b></div>' : '') +
     (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">1인 ' + comma(i.cost) + unit(t.cur) + (n > 1 ? ' · ' + n + '명 ' + comma(i.cost * n) + unit(t.cur) : '') + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + '</b></div>' : '') +
     (i.memo ? '<div><span>' + ic('pen') + '메모</span><b>' + telLinkify(esc(i.memo), t.country) + '</b></div>' : '') +
     (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + telLinkify(esc(i.tip), t.country) + '</b></div>' : '') +
@@ -2252,7 +2255,7 @@ function tkWallet(t, page) {
 /* 예약 카드 아래 — 표 이름마다 「가족 모두」로 보여주기 · 넣기 */
 function tkStrip(t, b) {
   const l = tkList(b).filter(tkSees), need = b.tkNeed || [];
-  if (!l.length && !need.length) return b.kind === '숙소' || b.kind === '보험' || b.kind === '주차' ? '' : '<button class="tk-add" data-act="tk-add" data-v="' + esc(b.id) + '">' + ic('plus') + '사람마다 티켓(QR) 넣기</button>';
+  if (!l.length && !need.length) return b.kind === '숙소' || b.kind === '보험' || b.kind === '주차' || b.noTk ? '' : '<button class="tk-add" data-act="tk-add" data-v="' + esc(b.id) + '">' + ic('plus') + '사람마다 티켓(QR) 넣기</button>';
   const lbs = [...new Set(need.concat(l.map(q => tkLabel(b, q))))], n = tkAll() ? ((D.trips[b.trip] || {}).members || [1, 2, 3, 4]).length : 1;
   return '<div class="tk-strip">' + lbs.map(lb => { const c = l.filter(q => tkLabel(b, q) === lb).length;
     return '<button class="tk-lb" style="--wc:' + tkColor(b, lb) + '" ' + (c ? 'data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '"' : 'data-act="tk-add" data-v="' + esc(b.id) + '"') + '><span>' + tkIcon(b, lb) + '</span><b>' + esc(lb) + '</b><em class="num">' + (!c && b.tkWait ? '발급 전' : l.some(q => tkFam(q) && tkLabel(b, q) === lb) ? '가족 1장' : c + '/' + n) + '</em></button>'; }).join('') +
@@ -3171,6 +3174,7 @@ const F = {
     { k: 'cat', label: '어떤 일정', type: 'opts', options: CATS },
     { k: 'place', label: '장소 (지도 검색어)', ph: '예: Fushimi Inari Taisha' },
     { k: 'addr', label: '주소 (숙소·식당 등, 있으면)', ph: '예: 大阪市浪速区… 또는 우리말 주소' },
+    { k: 'tel', label: '📞 전화 (가게·숙소, 있으면)', ph: '예: 06-6343-0910 — 누르면 바로 걸려요' },
     { k: 'cost', label: '1인 비용 (' + unit(t.cur) + ')', type: 'number' },
     { k: 'memo', label: '메모', type: 'textarea', ph: '가는 길·예약번호' },
     { k: 'tip', label: '💡 여행 팁 (여기서 알아 둘 것)', type: 'textarea', ph: '예: 아침 일찍 가면 한적해요', more: 1 }],
@@ -4017,6 +4021,12 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.3', d: '2026-12-05', title: '그믐날 저녁 17:30 · 하루를 다시 짰어요', items: [
+    ['bowl', 'var(--c-식사)', '리큐 저녁 17:30 예약 확정', '12/31 저녁은 규탄 리큐 17:30이에요(4명, 자리만 예약). 연말이라 마지막 주문이 18:00이에요. 예약 내용은 「예약·결제한 것」에 있어요.'],
+    ['route', 'var(--sky)', '12/31 하루를 앞당겼어요', '7:42에 나가 후시미 이나리 → 기요미즈 → 니시키 시장 점심(12:15) → 아라시야마로 가요. 한큐 16:14 열차가 그날 꼭 맞출 하나예요.'],
+    ['sun', 'var(--mint)', '온천은 저녁 뒤 스파월드로', '아라시야마 온천은 그믐날 영업 공지가 없어서, 숙소 가까운 신세카이 스파월드로 옮겼어요. 그믐날에도 연다고 공식 안내가 나와 있어요.'],
+    ['call', 'var(--coral)', '가게에 바로 전화', '가게 이름이 있는 일정에는 「📞 전화」가 붙어요. 누르면 바로 걸려요(로밍 요금). 연말 영업을 물어볼 곳은 준비물 「연말 영업 전화 확인」에 모아 두었어요.'],
+  ] },
   { v: '9.2', d: '2026-12-04', title: '유람선 예약 · 일정에서 티켓 바로 열기', items: [
     ['ticket', 'var(--c-관광)', '도톤보리 유람선 예약 완료', '12/29 20:30 나니와 크루즈를 어른 4명 한 장으로 예약했어요. 지갑 「승선권」은 가족 모두의 휴대폰에 보여요. 타는 곳은 미나토마치 선착장 A — 20:20까지 모여요.'],
     ['plan', 'var(--sky)', '날짜가 위에 붙어 있어요', '일정을 내려 읽으면 위에 작은 날짜 단추가 붙어 있어요. 누르면 바로 그날로 가요.'],

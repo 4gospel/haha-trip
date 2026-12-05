@@ -1997,3 +1997,6 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 .tk-badge.sm{min-height:24px;padding:1px 8px 1px 3px;font-size:12px;vertical-align:middle}
 .tk-badge.sm i{width:19px;height:19px;font-size:11px}
 .tk-badge:active{transform:scale(.96)}
+/* 가게 전화 (12/5) */
+.tel-chip{text-decoration:none;--cc:var(--ok);font-weight:700}
+.iv-tel a{font-weight:800;text-decoration:none;color:var(--sky)}
