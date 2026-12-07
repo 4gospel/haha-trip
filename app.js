@@ -93,6 +93,9 @@ const toWon = (t, amt, cur) => { amt = Number(amt) || 0; cur = cur || t.cur || '
 /** 쓴 돈 하나의 원화 — 적을 때 환율(s.rate)이 있으면 그것으로(환율을 바꿔도 이미 낸 돈은 그대로, 2026-11-29), 없으면 여행 환율 */
 const spWon = (t, s) => { const c = s.cur || t.cur || 'KRW'; return c !== 'KRW' && Number(s.rate) > 0 ? (Number(s.amount) || 0) * Number(s.rate) / 100 : toWon(t, s.amount, s.cur); };
 const rateNow = (t, c) => { c = c || t.cur || 'KRW'; if (c === 'KRW') return 0; const r = c === t.cur ? Number(t.rate) : ((LS.get('fx.' + c, {}) || {}).rate || FX_APPROX[c]); return Number(r) > 0 ? Math.round(Number(r) * 100) / 100 : 0; };
+/** 원 → 여행지 돈으로 어림(예산을 엔화로도 보여 주기, 2026-12-07) — 원화 여행이거나 환율이 없으면 빈 글 */
+const locAmt = (t, w) => { const r = Number(t && t.rate); if (!t || !t.cur || t.cur === 'KRW' || !(r > 0)) return null; const v = Math.abs(Number(w) || 0) * 100 / r; return v >= 1000 ? Math.round(v / 100) * 100 : Math.round(v); };
+const locWon = (t, w) => { const v = locAmt(t, w); return v == null ? '' : '≈ ' + comma(v) + unit(t.cur); };
 const manWon = w => Math.abs(w) >= 10000 ? (Math.round(w / 1000) / 10).toLocaleString('ko-KR') + '만 원' : comma(w) + '원';
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
 const dirUrl = (q, lat, lng) => 'https://www.google.com/maps/dir/?api=1&travelmode=transit&destination=' + encodeURIComponent(lat ? lat + ',' + lng : q);
@@ -1370,7 +1373,7 @@ function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
     '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
-    '<div class="meta">' + tkBadge(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)">1인 ' + comma(i.cost) + unit(t.cur) + '</span>' : '') +
+    '<div class="meta">' + tkBadge(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)" title="1인 ' + comma(i.cost) + unit(t.cur) + '">' + ((t.members || []).length || 1) + '명 ' + comma(i.cost * ((t.members || []).length || 1)) + unit(t.cur) + '</span>' : '') + // 가족 합계로(팀장님 2026-12-07 「n분으로 하지 말고」)
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
     '<button class="chk ' + (i.done ? 'on' : '') + '" data-act="item-done" data-v="' + esc(i.id) + '" aria-label="다녀옴 표시">' + (i.done ? ic('check') : '') + '</button></div>';
@@ -1676,7 +1679,7 @@ function itemView(t, i) {
     (i.place ? '<div><span>' + ic('pin') + '장소</span><b>' + esc(i.place) + '</b></div>' : '') +
     (i.addr ? '<div><span>' + ic('home') + '주소</span><b>' + esc(i.addr) + ' <button class="linkbtn" data-act="copy-text" data-v="' + esc(i.addr) + '">복사</button></b></div>' : '') +
     (i.tel ? '<div class="iv-tel"><span>📞 전화</span><b>' + telA(i.tel, t.country) + (/^0(570|120)/.test(String(i.tel).trim()) ? ' <small>(일본 안에서만 걸리는 번호)</small>' : ' <small>(누르면 바로 걸려요 · 로밍 요금)</small>') + '</b></div>' : '') +
-    (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">1인 ' + comma(i.cost) + unit(t.cur) + (n > 1 ? ' · ' + n + '명 ' + comma(i.cost * n) + unit(t.cur) : '') + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + '</b></div>' : '') +
+    (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">' + n + '명 ' + comma(i.cost * n) + unit(t.cur) + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + (n > 1 ? ' <small>· 1인 ' + comma(i.cost) + unit(t.cur) + '</small>' : '') + '</b></div>' : '') +
     (i.memo ? '<div><span>' + ic('pen') + '메모</span><b>' + telLinkify(esc(i.memo), t.country) + '</b></div>' : '') +
     (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + telLinkify(esc(i.tip), t.country) + '</b></div>' : '') +
     (prev ? '<div><span>' + ic('route') + '앞 일정</span><b>' + esc((prev.time ? prev.time + ' ' : '') + prev.title) + '</b></div>' : '') +
@@ -1811,14 +1814,14 @@ function schedTable(t, days, items) {
     const list = items.filter(i => (i.date || '') === d).sort(byTime);
     if (!list.length) return;
     const sum = list.reduce((s, i) => s + itemCost(i), 0); total += sum;
-    rows += '<tr class="dayrow"><td colspan="2">' + (d ? (days.indexOf(d) + 1) + '일째 · ' + esc(md(d)) : '날짜 미정') + (sum ? ' <span class="dr-tot num">· ' + NN + '명 ' + comma(sum * NN) + unit(t.cur) + (t.cur !== 'KRW' ? ' ≈ ' + manWon(toWon(t, sum * NN)) : '') + '</span>' : '') + '</td><td class="r num">' + comma(sum) + '</td></tr>';
+    rows += '<tr class="dayrow"><td colspan="2">' + (d ? (days.indexOf(d) + 1) + '일째 · ' + esc(md(d)) : '날짜 미정') + (sum ? ' <span class="dr-tot num">· ' + NN + '명 ' + comma(sum * NN) + unit(t.cur) + (t.cur !== 'KRW' ? ' ≈ ' + manWon(toWon(t, sum * NN)) : '') + '</span>' : '') + '</td><td class="r num">' + comma(sum * NN) + '</td></tr>';
     rows += list.map(i => '<tr data-act="item-view" data-v="' + esc(i.id) + '" style="cursor:pointer"><td class="tm num">' + esc(i.time || '') + '</td><td>' + (IT_IMG[itemIcon(i)[0]] ? '<img class="ticon-img" src="img/it-' + IT_IMG[itemIcon(i)[0]] + '.webp" alt="">' : '<span class="ticon" style="--cc:' + itemIcon(i)[1] + '">' + ic(itemIcon(i)[0]) + '</span>') + esc(i.title) + (i.tk ? ' ' + tkBadge(i, true) : '') +
-      (i.place ? '<div class="muted" style="font-size:13px;margin-left:15px">' + esc(i.place) + '</div>' : '') + '</td><td class="r num">' + (i.cost ? comma(i.cost) : '') + '</td></tr>').join('');
+      (i.place ? '<div class="muted" style="font-size:13px;margin-left:15px">' + esc(i.place) + '</div>' : '') + '</td><td class="r num">' + (i.cost ? comma(i.cost * NN) : '') + '</td></tr>').join('');
   });
   if (!rows) return '<div class="card empty">일정이 아직 없어요</div>';
   const n = (t.members || []).length || 1;
-  return '<div class="sched-wrap"><table class="sched"><thead><tr><th>시간</th><th>할 일 · 장소</th><th class="r">1인(' + unit(t.cur) + ')</th></tr></thead><tbody>' + rows +
-    '<tr class="dayrow"><td colspan="2">합계 (1인) <span class="dr-tot num">· ' + n + '명 ' + comma(total * n) + unit(t.cur) + '</span></td><td class="r num">' + comma(total) + '</td></tr></tbody></table></div>' +
+  return '<div class="sched-wrap"><table class="sched"><thead><tr><th>시간</th><th>할 일 · 장소</th><th class="r">' + n + '명(' + unit(t.cur) + ')</th></tr></thead><tbody>' + rows +
+    '<tr class="dayrow"><td colspan="2">합계 (' + n + '명) <span class="dr-tot num">· 1인 ' + comma(total) + unit(t.cur) + '</span></td><td class="r num">' + comma(total * n) + '</td></tr></tbody></table></div>' +
     '<div class="muted" style="margin-top:10px">가족 ' + n + '명 예상 ' + manWon(toWon(t, total) * n) + ' · 줄을 누르면 고칠 수 있어요</div>';
 }
 function wantView(t) {
@@ -1922,13 +1925,15 @@ function budgetBoard(t, bg, sp, spent) {
   const total = bg.total || 1, left = bg.total - spent, over = left < 0;
   const w = x => Math.max(0, Math.min(100, x / Math.max(total, spent) * 100)).toFixed(1) + '%';
   const pct = Math.round(spent / total * 100);
+  const fxs = x => { const f = locWon(t, x); return f ? '<span class="b3-fx num">' + f + '</span>' : ''; };
+  const fxk = x => { const f = x ? locWon(t, x) : ''; return f ? ' <small class="num">(' + f + ')</small>' : ''; };
   const big = x => { const m = String(manWon(x)).match(/^([\d.,]+)\s*(.*)$/); return m ? m[1] + '<em>' + esc(m[2]) + '</em>' : esc(manWon(x)); };
   return '<div class="bud3">' +
-    '<div class="b3-t"><small>' + (bg.cap ? '우리 예산' : '예산 · 예상 총액') + '</small><b class="num">' + big(bg.total) + '</b><span>' + (bg.cap ? '예상 ' + manWon(bg.est) + (bg.est > bg.cap ? ' ⚠️' : '') : '가족 ' + bg.n + '명 · 1인 ' + manWon(bg.total / bg.n)) + '</span></div>' +
-    '<div class="b3-s"><small>쓴 돈</small><b class="num">' + big(spent) + '</b><span>' + pct + '% 썼어요</span></div>' +
-    '<div class="b3-l' + (over ? ' over' : '') + '"><small>' + (over ? '예산 넘음' : '남은 예산') + '</small><b class="num">' + big(Math.abs(left)) + '</b><span>' + (over ? '예산을 고쳐 주세요' : '1인 ' + manWon(left / bg.n)) + '</span></div></div>' +
+    '<div class="b3-t"><small>' + (bg.cap ? '우리 예산' : '예산 · 예상 총액') + '</small><b class="num">' + big(bg.total) + '</b>' + fxs(bg.total) + '<span>' + (bg.cap ? '예상 ' + manWon(bg.est) + (bg.est > bg.cap ? ' ⚠️' : '') : '가족 ' + bg.n + '명 · 1인 ' + manWon(bg.total / bg.n)) + '</span></div>' +
+    '<div class="b3-s"><small>쓴 돈</small><b class="num">' + big(spent) + '</b>' + fxs(spent) + '<span>' + pct + '% 썼어요</span></div>' +
+    '<div class="b3-l' + (over ? ' over' : '') + '"><small>' + (over ? '예산 넘음' : '남은 예산') + '</small><b class="num">' + big(Math.abs(left)) + '</b>' + fxs(left) + '<span>' + (over ? '예산을 고쳐 주세요' : '1인 ' + manWon(left / bg.n)) + '</span></div></div>' +
     '<div class="bud-bar" role="img" aria-label="예산 ' + manWon(bg.total) + ' 가운데 미리 낸 돈 ' + manWon(pre) + ', 여행 중 쓴 돈 ' + manWon(during) + ', 남은 예산 ' + manWon(Math.max(0, left)) + '"><i class="pre" style="width:' + w(pre) + '"></i><i class="dur" style="width:' + w(during) + '"></i></div>' +
-    '<div class="bud-key"><span><i class="pre"></i>미리 낸 돈 <b class="num">' + manWon(pre) + '</b></span><span><i class="dur"></i>여행 중 <b class="num">' + manWon(during) + '</b></span><span><i class="left"></i>남음 <b class="num">' + manWon(Math.max(0, left)) + '</b></span></div>';
+    '<div class="bud-key"><span><i class="pre"></i>미리 낸 돈 <b class="num">' + manWon(pre) + '</b>' + fxk(pre) + '</span><span><i class="dur"></i>여행 중 <b class="num">' + manWon(during) + '</b>' + fxk(during) + '</span><span><i class="left"></i>남음 <b class="num">' + manWon(Math.max(0, left)) + '</b>' + fxk(Math.max(0, left)) + '</span></div>';
 }
 function moneyTab(t) {
   const mem = t.members || [];
@@ -1937,15 +1942,16 @@ function moneyTab(t) {
   const sp = live('spends', t.id).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.ts - a.ts);
   const spent = spentWon(t), shared = sp.filter(s => s.share !== '개인');
   const pctUsed = bg.total ? Math.min(100, Math.round(spent / bg.total * 100)) : 0;
+  const fxb = x => { const f = locWon(t, x); return f ? '<small class="fx">' + f + '</small>' : ''; };
   let h = '<div class="tabhead th-money"><div><small>' + esc(t.title) + '</small><b>여행 경비</b><span>영수증을 찍으면 금액이 저절로 적혀요</span></div><img class="th-art wide" src="img/wallet-cover.webp" alt=""></div>' +
     '<div class="flex" style="margin:0 0 12px;gap:8px"><button class="btn pri big" style="flex:1" data-act="photo" data-v="receipt">' + ic('camera') + '영수증 찍기</button><button class="btn big" style="flex:1" data-act="spend-new">' + ic('pen') + '직접 적기</button></div>' +
     budgetBoard(t, bg, sp, spent) +
-    '<div class="card budget receipt"><div class="between"><b>예산은 이렇게 셈해요</b><button class="linkbtn" data-act="budget-edit">예산 고치기</button></div><div class="muted small">가족 ' + bg.n + '명 · ' + bg.days + '일 · 예상 1인 ' + manWon(bg.est / bg.n) + ' · 일정을 바꾸면 저절로 다시 계산돼요' + (bg.cap ? ' · <b>우리 예산 ' + manWon(bg.cap) + '</b>' + (bg.est > bg.cap ? ' — 예상이 ' + manWon(bg.est - bg.cap) + ' 넘어요' : ' — 예상보다 ' + manWon(bg.cap - bg.est) + ' 여유') : '') + '</div>' +
+    '<div class="card budget receipt"><div class="between"><b>예산은 이렇게 셈해요</b><button class="linkbtn" data-act="budget-edit">예산 고치기</button></div><div class="muted small">가족 ' + bg.n + '명 · ' + bg.days + '일 · 예상 1인 ' + manWon(bg.est / bg.n) + (locWon(t, bg.est / bg.n) ? ' (' + locWon(t, bg.est / bg.n) + ')' : '') + ' · 일정을 바꾸면 저절로 다시 계산돼요' + (bg.cap ? ' · <b>우리 예산 ' + manWon(bg.cap) + '</b>' + (bg.est > bg.cap ? ' — 예상이 ' + manWon(bg.est - bg.cap) + ' 넘어요' : ' — 예상보다 ' + manWon(bg.cap - bg.est) + ' 여유') : '') + '</div>' +
     '<div class="brows">' +
-    '<div><span>' + ib('ticket', 'var(--c-관광)', 1) + '예약·결제한 것<small>' + (bg.bk.length ? esc(bg.bk.map(b => b.kind).join('·')) : '예약 금액을 넣으면 더해져요') + '</small></span><b class="num">' + manWon(bg.A) + '</b></div>' +
-    '<div><span>' + ib('plan', 'var(--c-이동)', 1) + '일정 비용<small>일정 ' + live('items', t.id).filter(i => itemCost(i)).length + '개의 1인 비용(차비 포함) × ' + bg.n + '명</small></span><b class="num">' + manWon(bg.B) + '</b></div>' +
-    '<div><span>' + ib('bag', 'var(--c-쇼핑)', 1) + '간식·쇼핑 여유<small>1인 하루 ' + comma(bg.daily) + unit(t.cur) + ' × ' + bg.n + '명 × ' + bg.days + '일</small></span><b class="num">' + manWon(bg.C) + '</b></div>' +
-    '<div><span>' + ib('sos', 'var(--c-기타)', 1) + '예비비<small>일정·여유의 ' + bg.pct + '%</small></span><b class="num">' + manWon(bg.D) + '</b></div></div></div>';
+    '<div><span>' + ib('ticket', 'var(--c-관광)', 1) + '예약·결제한 것<small>' + (bg.bk.length ? esc(bg.bk.map(b => b.kind).join('·')) : '예약 금액을 넣으면 더해져요') + '</small></span><b class="num">' + manWon(bg.A) + fxb(bg.A) + '</b></div>' +
+    '<div><span>' + ib('plan', 'var(--c-이동)', 1) + '일정 비용<small>일정 ' + live('items', t.id).filter(i => itemCost(i)).length + '개의 1인 비용(차비 포함) × ' + bg.n + '명</small></span><b class="num">' + manWon(bg.B) + fxb(bg.B) + '</b></div>' +
+    '<div><span>' + ib('bag', 'var(--c-쇼핑)', 1) + '간식·쇼핑 여유<small>1인 하루 ' + comma(bg.daily) + unit(t.cur) + ' × ' + bg.n + '명 × ' + bg.days + '일</small></span><b class="num">' + manWon(bg.C) + fxb(bg.C) + '</b></div>' +
+    '<div><span>' + ib('sos', 'var(--c-기타)', 1) + '예비비<small>일정·여유의 ' + bg.pct + '%</small></span><b class="num">' + manWon(bg.D) + fxb(bg.D) + '</b></div></div></div>';
   // 누가 냈나
   const paid = {}; mem.forEach(m => paid[m] = 0); let unknown = 0;
   sp.forEach(s => { const w = spWon(t, s); if (s.payer && s.payer in paid) paid[s.payer] += w; else unknown += w; });
@@ -4021,6 +4027,11 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.4', d: '2026-12-07', title: '예산을 엔화로도 · 일정 금액은 가족 합계로', items: [
+    ['money', 'var(--mint)', '예산 옆에 엔화', '지갑 「💰 경비」의 예산·쓴 돈·남은 예산 아래에 엔화로 얼마쯤인지 함께 보여요(계산 환율 기준).'],
+    ['receipt', 'var(--sky)', '예산 셈 칸도', '「예산은 이렇게 셈해요」의 예약·일정 비용·간식 여유·예비비와 1인 예상에도 엔화가 붙어요.'],
+    ['plan', 'var(--coral)', '일정 금액은 4명 합계', '일정 카드의 금액이 「1인」 대신 「4명 4,800엔」처럼 가족 합계로 보여요. 스케줄표 금액 칸도 4명 합계예요. 1인 값은 일정을 열면 함께 보여요.'],
+  ] },
   { v: '9.3', d: '2026-12-05', title: '그믐날 저녁 17:30 · 하루를 다시 짰어요', items: [
     ['bowl', 'var(--c-식사)', '리큐 저녁 17:30 예약 확정', '12/31 저녁은 규탄 리큐 17:30이에요(4명, 자리만 예약). 연말이라 마지막 주문이 18:00이에요. 예약 내용은 「예약·결제한 것」에 있어요.'],
     ['route', 'var(--sky)', '12/31 하루를 앞당겼어요', '7:42에 나가 후시미 이나리 → 기요미즈 → 니시키 시장 점심(12:15) → 아라시야마로 가요. 한큐 16:14 열차가 그날 꼭 맞출 하나예요.'],
