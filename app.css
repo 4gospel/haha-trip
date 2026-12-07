@@ -2005,3 +2005,26 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 .bud3 .b3-t .b3-fx{flex-basis:auto}
 .bud-key small{font-size:12px;color:var(--soft);font-weight:600}
 .brows b.num{text-align:right;flex:none}.brows b .fx{display:block;font-size:12px;font-weight:600;color:var(--soft)}
+/* 🧾 면세 환급 (2026-12-07) */
+.tf-hero{display:grid;gap:3px;padding:16px 16px 14px;border-radius:20px;background:linear-gradient(135deg,color-mix(in srgb,var(--coral) 14%,#fff),#fff);box-shadow:0 0 0 1px rgba(120,80,40,.08),var(--sh)}
+.tf-hero small{font-size:13px;font-weight:800;color:var(--soft)}
+.tf-hero>b{font-size:clamp(30px,9vw,40px);font-weight:900;letter-spacing:-.02em;color:var(--coral-ink,#B93D10);line-height:1.1}.tf-hero>b em{font-style:normal;font-size:.5em;margin-left:3px}
+.tf-hero span{font-size:13px;color:var(--soft);font-weight:600}.tf-hero .tf-when{margin-top:6px;color:var(--ink);font-weight:700}
+.tf-who{margin-bottom:10px}.tf-who .av{vertical-align:middle}
+.tf-row{display:flex;gap:8px;align-items:stretch;border-top:1px dashed var(--line);padding:10px 0 2px;margin-top:8px}
+.tf-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;background:none;border:0;padding:0}
+.tf-body .t{font-weight:800}.tf-body .m{font-size:13px;color:var(--soft)}
+.tf-warn{font-size:12.5px;color:var(--warn-ink,#C62A2F);font-weight:700}.tf-warn.soft{color:var(--soft);font-weight:600}
+.tf-st{flex:none;align-self:center;min-height:40px;padding:6px 11px;border-radius:999px;font-size:13px;font-weight:800;background:color-mix(in srgb,var(--cc) 16%,#fff);color:var(--ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cc) 45%,transparent)}
+.tf-steps{display:grid;gap:10px}
+.tf-step{display:flex;gap:12px;padding:14px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px rgba(120,80,40,.08),var(--sh)}
+.tf-step>i{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:900;color:#fff;background:var(--sky)}
+.tf-step:nth-child(2)>i{background:var(--mint)}.tf-step:nth-child(3)>i{background:var(--coral)}
+.tf-step b{display:block;font-size:16px;margin-bottom:4px}.tf-step ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14.5px;line-height:1.5}
+.tf-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.tf-links .btn{flex:1 1 140px;justify-content:center}
+.tf-chk{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;padding:10px 2px;background:none;border:0;border-bottom:1px dashed var(--line);font-size:15px;line-height:1.45}
+.tf-chk:last-child{border:0}.tf-chk .box{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--line-strong,#cdbfae);font-weight:900;color:#fff}
+.tf-chk.on .box{background:var(--ok);box-shadow:none}.tf-chk.on>span:last-child{color:var(--soft);text-decoration:line-through}
+:root[data-theme="dark"] .tf-hero{background:linear-gradient(135deg,color-mix(in srgb,var(--coral) 22%,var(--card)),var(--card))}:root[data-theme="dark"] .tf-hero>b{color:#FF9A7A}:root[data-theme="dark"] .tf-st{background:color-mix(in srgb,var(--cc) 24%,var(--card))}
+.say-chip small[lang="ja"]{font-size:13px;color:var(--ink);opacity:.8}
+.tf-hero .tf-when b{font-weight:900;color:var(--coral-ink,#B93D10)}

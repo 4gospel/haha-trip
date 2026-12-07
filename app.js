@@ -1176,6 +1176,7 @@ function todayTab(t) {
     const nowLine = (cur || nx) ? '<div class="now-card">' + (cur ? '<div class="nc-row"><span class="nc-ic now">' + ic('walk') + '</span><span class="nc-tx"><small>지금</small><b>' + esc(cur.title) + '</b></span></div>' : '') + (nx ? '<div class="nc-row"><span class="nc-ic next">' + ic('pin') + '</span><span class="nc-tx"><small>다음 · <span class="num">' + esc(nx.time || '') + '</span></small><b>' + esc(nx.title) + '</b></span>' + (leftTx ? '<em class="nc-left">' + leftTx + '</em>' : '') + '</div>' : '') + nxGo + '</div>' : '';
     h += '<div class="sec now-sec"><div class="sec-h"><h3 class="ih"><img class="h-art" src="img/clock.webp" alt="">지금 · 다음 일정</h3><span class="flex" style="gap:10px"><button class="linkbtn" data-act="late">⏱ 늦어졌어요</button><button class="linkbtn" data-act="tab" data-v="plan">오늘 전체</button></span></div>' +
       nowLine + (show.length ? tlList(t, show, true) : '<div class="card empty"><div class="art">🎉</div><b>오늘 일정을 다 마쳤어요</b></div>') + '</div>';
+    if (tfOn(t) && t0 === t.end) { const tfl = tfList(t).filter(s => (s.tfSt || 'buy') === 'buy'); if (tfl.length) h += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="refund-open">' + ib('receipt', 'var(--coral)') + '<span><b>🧾 면세 환급 ' + tfl.length + '건 — 짐 부치기 전에 세관 확인</b><small>공항 체크인 로비 키오스크에 여권 · 산 물건은 기내 가방에 · 약 ' + comma(tfl.reduce((q, s) => q + tfTax(t, s), 0)) + '엔</small></span></button></div>'; } // 출국 날 알림(2026-12-07)
     { // 오늘 쓴 돈을 이날 예산(일정 값 × 사람 수 + 하루 간식·쇼핑 여유·예비비 — 이것이 빠져 막대가 늘 빨갛던 것, 2026-11-29)과 견줘 보기(2026-11-27)
       const nn0 = (t.members || []).length || 1, bg0 = budgetOf(t), plan0 = toWon(t, live('items', t.id).filter(i => i.date === t0).reduce((q, i) => q + itemCost(i), 0) * nn0) + Math.round(toWon(t, bg0.daily) * nn0 * (1 + bg0.pct / 100)), sp0 = spentWon(t, t0), pc = plan0 ? Math.round(sp0 / plan0 * 100) : 0;
       LATER_H += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="photo" data-v="receipt">' + ib('receipt', 'var(--coral)') + '<span><b>오늘 쓴 돈 ' + manWon(sp0) + (plan0 ? ' <small class="muted">/ 예산 약 ' + manWon(plan0) + '</small>' : '') + '</b>' +
@@ -1684,6 +1685,7 @@ function itemView(t, i) {
     (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + telLinkify(esc(i.tip), t.country) + '</b></div>' : '') +
     (prev ? '<div><span>' + ic('route') + '앞 일정</span><b>' + esc((prev.time ? prev.time + ' ' : '') + prev.title) + '</b></div>' : '') +
     (next ? '<div><span>' + ic('route') + '다음 일정</span><b>' + esc((next.time ? next.time + ' ' : '') + next.title) + '</b></div>' : '') + '</div>';
+  if (tfOn(t) && /면세/.test(i.title || '')) h += '<button class="btn pri wide" style="margin:10px 0" data-act="refund-open">🧾 면세 환급 화면 열기 (' + tfList(t).length + '건)</button>';
   if (i.tk && D.bookings[i.tk.b] && tkList(D.bookings[i.tk.b]).some(q => tkLabel(D.bookings[i.tk.b], q) === i.tk.label)) { const tb = D.bookings[i.tk.b], col = tkColor(tb, i.tk.label);
     h += '<div class="iv-tk" style="--wc:' + col + '"><span class="wl-ic">' + tkIcon(tb, i.tk.label) + '</span><span><b>' + esc(i.tk.label) + '</b><small>이 일정에서 쓰는 티켓</small></span><button class="btn pri" data-act="tk-gate" data-v="' + esc(tb.id) + '" data-label="' + esc(i.tk.label) + '">' + (tkAll() ? '가족 모두' : '내 티켓') + '</button><button class="btn' + (tkAll() ? '' : ' hide') + '" data-act="tk-me" data-v="' + esc(ME) + '">' + esc(ME) + ' 티켓</button></div>'; }
   h += goHtml(i);
@@ -1981,7 +1983,7 @@ function moneyTab(t) {
   const list = f === 'unknown' ? sp.filter(s => !s.payer || !mem.includes(s.payer)) : sp;
   h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('receipt', 'var(--coral)', 1) + '쓴 돈 기록 ' + list.length + '</h3>' + (f ? '<button class="linkbtn" data-act="filter-clear">모두 보기</button>' : '') + '</div><div class="card">' +
     (list.length ? list.map(s => '<button class="row" data-act="spend-edit" data-v="' + esc(s.id) + '">' + (safeImg(s.thumb) ? '<img class="th" src="' + s.thumb + '" alt="">' : ib(SPEND_IC[s.cat] || 'receipt', cc(s.cat), 1)) +
-      '<span class="body"><div class="t">' + esc(s.title) + '</div><div class="m">' + esc(md(s.date)) + ' · ' + (s.payer ? esc(s.payer) : '<span style="color:var(--warn)">낸 사람 미정</span>') + (s.pay ? ' · ' + (PAY_IC[s.pay] || '') + esc(s.pay) : '') + (s.share === '개인' ? ' · 개인' : '') + '</div></span>' +
+      '<span class="body"><div class="t">' + esc(s.title) + '</div><div class="m">' + esc(md(s.date)) + ' · ' + (s.payer ? esc(s.payer) : '<span style="color:var(--warn)">낸 사람 미정</span>') + (s.pay ? ' · ' + (PAY_IC[s.pay] || '') + esc(s.pay) : '') + (s.share === '개인' ? ' · 개인' : '') + (s.tf ? ' · 🧾 면세' : '') + '</div></span>' +
       '<span class="amt num">' + comma(s.amount) + unit(s.cur || t.cur) + ((s.cur || t.cur) !== 'KRW' ? '<small>≈ ' + manWon(spWon(t, s)) + '</small>' : '') + '</span></button>').join('')
       : '<div class="empty">' + art('empty-receipt') + '<b>아직 쓴 돈이 없어요</b>영수증을 찍으면 금액이 저절로 적혀요.</div>') + '</div></div>';
   if (t.cur !== 'KRW') {
@@ -1989,6 +1991,51 @@ function moneyTab(t) {
     h += '<div class="muted" style="margin-top:12px">계산 환율: 100' + unit(t.cur) + ' = ' + comma(t.rate) + '원' + (fx ? ' · 오늘 ' + comma(fx.rate) + '원' : '') + '</div>';
     if (fx && Math.abs(fx.rate - t.rate) / fx.rate > .02) h += '<button class="btn" style="margin-top:8px" data-act="use-fx">오늘 환율 ' + comma(fx.rate) + '원으로 계산하기</button>';
   }
+  return h;
+}
+/* ---------- 🧾 면세 환급 (2026-12-07, 일본 2026-11-01 「리펀드 방식」) ----------
+   가게에서는 세금까지 낸 값으로 사고 → 출국 날 공항에서 짐 부치기 전에 세관 확인(키오스크·Visit Japan Web) → 돈은 가게(또는 환급 회사)가 정한 방법으로 나중에 들어옴
+   기록은 「쓴 돈」 한 줄에 칸만 더함: tf(면세)·tfWho(여권 주인)·tfHow(돌려받는 방법)·tfRate(10/8)·tfSt(buy 산 것 → ok 세관 확인 → paid 받음 · no 못 받음) */
+const tfOn = t => t && t.country === 'JP';
+const TF_HOW = { card: '💳 결제한 카드로', app: '📱 앱·QR로', bank: '🏦 계좌로', cash: '💴 공항에서 현금', ask: '❓ 아직 몰라요' };
+const TF_ST = { buy: ['🛍️ 샀어요', 'var(--sky)'], ok: ['✅ 세관 확인', 'var(--mint)'], paid: ['💰 받았어요', 'var(--ok)'], no: ['🚫 못 받음', 'var(--faint)'] };
+const TF_NEXT = { buy: 'ok', ok: 'paid', paid: 'buy', no: 'buy' };
+const tfList = t => live('spends', t.id).filter(s => s.tf).sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.ts || 0) - (b.ts || 0));
+/** 돌려받을 세금 어림(엔) — 세금 포함 값 × 10/110(먹을 것 8/108) · 엔이 아니면 0 */
+function tfTax(t, s) { if ((s.cur || t.cur) !== 'JPY') return 0; const r = Number(s.tfRate) || (/식사|간식/.test(s.cat || '') ? 8 : 10); return Math.floor((Number(s.amount) || 0) * r / (100 + r)); }
+const TF_PH = [['免税でお願いします', '멘제-데 오네가이시마스', '면세로 해 주세요 (계산 전에)'], ['払い戻しはどうやって受け取りますか', '하라이모도시와 도-얏테 우케토리마스카', '환급은 어떻게 받나요?'], ['カードに返金できますか', '카-도니 헨킨 데키마스카', '카드로 돌려받을 수 있나요?'], ['レシートをください', '레시-토오 쿠다사이', '영수증 주세요'], ['税関の確認はどこですか', '제-칸노 카쿠닌와 도코데스카', '(공항) 세관 확인은 어디예요?']];
+const TF_CHK = [['bag', '면세로 산 물건은 모두 기내 가방·손에 — 부칠 가방에 넣지 않았어요'], ['pass', '물건을 산 사람의 여권을 모두 챙겼어요'], ['rcpt', '영수증(종이·앱 사진)을 한곳에 모았어요'], ['used', '먹거나 쓴 물건이 있으면 그 영수증은 따로 — 키오스크 말고 세관 직원에게 말해요'], ['first', '체크인(짐 부치기) 하기 전에 세관 확인부터 해요']];
+function refundTab(t) {
+  const L = tfList(t), n = (t.members || []).length || 1, end = t.end;
+  const todo = L.filter(s => (s.tfSt || 'buy') === 'buy'), sum = L.filter(s => s.tfSt !== 'no' && s.tfSt !== 'paid').reduce((q, s) => q + tfTax(t, s), 0), got = L.filter(s => s.tfSt === 'paid').reduce((q, s) => q + tfTax(t, s), 0);
+  const chk = LS.get('tfChk.' + t.id, {}) || {};
+  const air = live('items', t.id).find(i => i.date === end && /면세/.test(i.title || ''));
+  let h = '<div class="tf-hero"><small>출국 때 돌려받을 세금 (어림)</small><b class="num">' + comma(sum) + '<em>엔</em></b><span>' + (sum ? '≈ ' + manWon(toWon(t, sum)) + ' · ' : '') + '면세 ' + L.length + '건' + (got ? ' · 받은 돈 ' + comma(got) + '엔' : '') + '</span>' +
+    '<span class="tf-when">✈️ ' + esc(md(end)) + ' 공항에서 <b>짐 부치기 전에</b> 세관 확인' + (air ? ' (일정 ' + esc(air.time) + ')' : '') + '</span></div>' +
+    '<div class="flex" style="margin:10px 0 12px;gap:8px"><button class="btn pri big" style="flex:1" data-act="tf-new">' + ic('plus') + '면세로 산 것 적기</button></div>';
+  // 산 것 목록 — 여권 주인별
+  if (L.length) {
+    const byWho = {}; L.forEach(s => { const k = s.tfWho || s.payer || '여권 주인 미정'; (byWho[k] = byWho[k] || []).push(s); });
+    h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('receipt', 'var(--coral)', 1) + '면세로 산 것</h3><span class="muted small">누르면 고치기 · 상태를 누르면 바뀌어요</span></div>' +
+      Object.entries(byWho).map(([w, arr]) => '<div class="card tf-who"><div class="between"><b>' + ((t.members || []).includes(w) ? av(w, 26) + ' ' : '🛂 ') + esc(w) + ' <small class="muted">여권으로 확인</small></b><b class="num">' + comma(arr.filter(s => s.tfSt !== 'no').reduce((q, s) => q + tfTax(t, s), 0)) + '엔</b></div>' +
+        arr.map(s => { const st = TF_ST[s.tfSt || 'buy'] || TF_ST.buy, tax = tfTax(t, s), pre = (Number(s.amount) || 0) - tax, low = (s.cur || t.cur) === 'JPY' && pre < 5000;
+          return '<div class="tf-row"><button class="tf-body" data-act="spend-edit" data-v="' + esc(s.id) + '"><span class="t">' + esc(s.title) + '</span><span class="m">' + esc(md(s.date)) + ' · ' + comma(s.amount) + unit(s.cur || t.cur) + ' · 돌려받을 돈 약 ' + comma(tax) + '엔 · ' + esc(TF_HOW[s.tfHow] || TF_HOW.ask) + '</span>' + (low ? '<span class="tf-warn">⚠️ 세금 빼고 5,000엔이 안 돼요 — 같은 가게·같은 날 영수증을 합쳐야 면세가 돼요</span>' : '') + (!s.tfHow || s.tfHow === 'ask' ? '<span class="tf-warn soft">돌려받는 방법을 아직 몰라요 — 가게·영수증 안내를 보고 적어 두세요</span>' : '') + '</button>' +
+            '<button class="tf-st" style="--cc:' + st[1] + '" data-act="tf-st" data-v="' + esc(s.id) + '">' + st[0] + '</button></div>'; }).join('') + '</div>').join('') + '</div>';
+  } else h += '<div class="card muted">아직 면세로 산 것이 없어요. 계산하고 나서 「면세로 산 것 적기」를 누르거나, 경비에 적은 쓴 돈을 열어 「🧾 면세」를 켜요. 영수증 사진도 함께 붙여 두면 공항에서 꺼내기 쉬워요.</div>';
+  // 3단계
+  h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('route', 'var(--sky)', 1) + '이렇게 받아요 — 3단계</h3><span class="muted small">2026년 11월부터 바뀐 방식</span></div><div class="tf-steps">' +
+    '<div class="tf-step"><i>1</i><div><b>살 때 — 가게에서</b><ul><li>같은 가게에서 같은 날, 세금 빼고 <b>5,000엔 이상</b>이면 면세가 돼요</li><li>계산할 때 <b>여권</b>을 보여 줘요(산 사람 본인 여권)</li><li>이제는 <b>세금까지 낸 값</b>으로 사요 — 그 자리에서 깎아 주지 않아요</li><li><b>「환급은 어떻게 받나요?」</b>를 꼭 물어보고 영수증을 챙겨요 (카드·앱·계좌·공항 현금 — 가게마다 달라요)</li></ul></div></div>' +
+    '<div class="tf-step"><i>2</i><div><b>여행 중</b><ul><li>면세로 산 물건은 일본에서 <b>먹거나 쓰지 않아요</b> — 하나라도 쓰면 그 영수증 전체를 못 받아요</li><li>뜯지 않아도 되지만, 쓰지만 않으면 돼요(예전처럼 특수 포장·50만 엔 한도·물건 종류 구분은 없어졌어요)</li><li>산 날부터 <b>90일 안에</b> 출국해야 해요</li><li>산 물건은 <b>기내 가방</b>에 모아 둬요</li></ul></div></div>' +
+    '<div class="tf-step"><i>3</i><div><b>출국 날 — 공항에서 짐 부치기 전에</b><ul><li>간사이공항 2터미널: <b>체크인 로비(보안검색장 쪽)</b>의 면세 키오스크에 <b>여권</b>을 대요</li><li>🟢 초록이면 끝 · 🔴 빨강이면 옆 세관 검사 자리에서 물건을 보여 줘요</li><li>키오스크 줄이 길면 <b>Visit Japan Web</b>으로 휴대폰에서 해도 돼요(간사이공항 가능, 미리 등록 · 로비의 세관 전용 Wi‑Fi)</li><li>그다음 체크인·짐 부치기 → 돈은 <b>가게가 정한 방법</b>으로 나중에 들어와요(수수료를 빼고 들어올 수 있어요)</li></ul></div></div></div>' +
+    '<div class="tf-links"><a class="btn" href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">' + ic('link') + 'Visit Japan Web</a><a class="btn" href="https://services.digital.go.jp/en/visit-japan-web/news/20261102-01/" target="_blank" rel="noopener">' + ic('link') + '면세 공식 안내(영어)</a></div></div>';
+  // 공항 점검
+  const done = TF_CHK.filter(c => chk[c[0]]).length;
+  h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('plane', 'var(--lav)', 1) + '출국 날 공항 점검 <small class="muted">' + done + '/' + TF_CHK.length + '</small></h3>' + (done ? '<button class="linkbtn" data-act="tf-chk-reset">처음부터</button>' : '') + '</div><div class="card">' +
+    TF_CHK.map(c => '<button class="tf-chk' + (chk[c[0]] ? ' on' : '') + '" data-act="tf-chk" data-v="' + c[0] + '"><span class="box">' + (chk[c[0]] ? '✓' : '') + '</span><span>' + esc(c[1]) + '</span></button>').join('') + '</div></div>';
+  // 일본어
+  h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('globe', 'var(--coral)', 1) + '가게·공항에서 쓸 일본어</h3><span class="muted small">누르면 소리가 나요</span></div><div class="say-chips">' +
+    TF_PH.map(q => '<button class="say-chip" data-act="ph-say" data-v="' + esc(q[0]) + '" data-l="ja-JP"><b>' + esc(q[2]) + '</b><small lang="ja">' + esc(q[0]) + '</small><small>' + esc(q[1]) + '</small></button>').join('') + '</div></div>';
+  h += '<div class="muted small" style="margin:12px 2px">돌려받을 돈은 세금 포함 값 × 10/110(먹을 것·마실 것 8/108)으로 어림한 값이에요. 실제로는 가게·환급 회사 수수료를 빼고 들어올 수 있어요. 받았으면 상태를 「💰 받았어요」로 바꿔 두세요.</div>';
   return h;
 }
 function budgetEdit(t) {
@@ -2474,8 +2521,10 @@ async function tkAdd(bid) {
 /* 지갑 — 아래 메뉴 한 칸. 표만 모아 봄 (애플 지갑처럼), 예약 목록은 「예약 모두」 쪽 */
 function passPage(t) {
   const seg = wseg();
-  let h = '<div class="seg wseg" role="tablist" aria-label="지갑"><button role="tab" aria-selected="' + (seg !== 'money') + '" class="' + (seg !== 'money' ? 'on' : '') + '" data-act="wseg" data-v="pass">🎫 티켓</button><button role="tab" aria-selected="' + (seg === 'money') + '" class="' + (seg === 'money' ? 'on' : '') + '" data-act="wseg" data-v="money">💰 경비</button></div>';
+  const sg = (k, lb) => '<button role="tab" aria-selected="' + (seg === k) + '" class="' + (seg === k ? 'on' : '') + '" data-act="wseg" data-v="' + k + '">' + lb + '</button>';
+  let h = '<div class="seg wseg" role="tablist" aria-label="지갑">' + sg('pass', '🎫 티켓') + sg('money', '💰 경비') + (tfOn(t) ? sg('refund', '🧾 환급') : '') + '</div>';
   if (seg === 'money') return h + moneyTab(t);
+  if (seg === 'refund' && tfOn(t)) return h + refundTab(t);
   h += tkTodayCard(t) + tkWallet(t, true);
   h += '<div class="flex wl-acts"><button class="btn pri big" data-act="tk-pick">' + ic('camera') + '티켓 넣기</button><button class="btn big" data-act="tab" data-v="wallet">' + ic('ticket') + '예약 모두</button></div>';
   return h;
@@ -3206,7 +3255,11 @@ const F = {
     { k: 'for', label: '개인이면 누구 몫 (대신 내 줬으면 그 사람 — 정산에 들어가요)', type: 'opts', options: ['', ...(t.members || [])], names: { '': '낸 사람 몫' }, more: 1 },
     { k: 'date', label: '날짜', type: 'date', more: 1 },
     { k: 'split', label: '나눠 낼 사람 (나눠 내기일 때)', type: 'multi', options: t.members || [], more: 1 },
-    { k: 'memo', label: '메모', type: 'textarea', more: 1 }],
+    { k: 'memo', label: '메모', type: 'textarea', more: 1 }].concat(tfOn(t) ? [ // 면세 환급(2026-12-07)
+    { k: 'tf', label: '🧾 면세', type: 'check', ph: '면세로 샀어요 — 출국 때 세금을 돌려받을 것', more: rec && rec.tf ? 0 : 1 },
+    { k: 'tfWho', label: '면세 여권 주인 (그 여권으로 샀어요)', type: 'opts', options: t.members || [], more: rec && rec.tf ? 0 : 1 },
+    { k: 'tfHow', label: '돌려받는 방법 (계산할 때 물어본 것)', type: 'opts', options: Object.keys(TF_HOW), names: TF_HOW, more: rec && rec.tf ? 0 : 1 },
+    { k: 'tfRate', label: '세금', type: 'opts', options: ['10', '8'], names: { 10: '10% 물건', 8: '8% 먹을 것·마실 것' }, more: rec && rec.tf ? 0 : 1 }] : []),
   check: t => [
     { k: 'text', label: '챙길 것', ph: '예: 보조배터리' },
     { k: 'cat', label: '묶음', type: 'opts', options: Object.keys(PREP_CAT) },
@@ -3495,6 +3548,11 @@ document.addEventListener('click', e => {
     'tk-who': () => { UI.tkWho = v; render(); },
     'tk-pick': () => t && tkPick(t),
     wseg: () => { UI.wseg = v; render(); window.scrollTo(0, 0); },
+    'tf-new': () => editRec('spend', t, { pay: LS.get('lastPay', '카드'), share: '함께', date: (today() >= t.start && today() <= t.end) ? today() : t.start, cur: t.cur, cat: '쇼핑', payer: (t.members || []).includes(ME) ? ME : '', tfWho: (t.members || []).includes(ME) ? ME : '', split: (t.members || []).slice(), tf: true, tfHow: 'ask', tfRate: '10', tfSt: 'buy' }, { focus: 'amount' }),
+    'tf-st': () => { const s = D.spends[v]; if (!s) return; const nx = TF_NEXT[s.tfSt || 'buy'] || 'ok'; put('spends', Object.assign({}, s, { tfSt: nx })); toast(TF_ST[nx][0]); },
+    'tf-chk': () => { const k = 'tfChk.' + t.id, c = LS.get(k, {}) || {}; c[v] = !c[v]; LS.set(k, c); render(); },
+    'tf-chk-reset': () => { LS.set('tfChk.' + t.id, {}); render(); },
+    'refund-open': () => { UI.wseg = 'refund'; go(tripUrl(t.id, 'pass')); },
     'tk-add': () => tkAdd(v),
     'spend-new': () => editRec('spend', t, { pay: LS.get('lastPay', '카드'), share: '함께', date: (today() >= t.start && today() <= t.end) ? today() : t.start, cur: t.cur, cat: '식사', payer: (t.members || []).includes(ME) ? ME : '', split: (t.members || []).slice() }, { focus: 'amount' }),
     'spend-edit': () => editRec('spend', t, D.spends[v]),
@@ -4027,6 +4085,12 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.5', d: '2026-12-07', title: '지갑에 「🧾 환급」 — 바뀐 일본 면세 쉽게 받기', items: [
+    ['receipt', 'var(--coral)', '면세로 산 것 적기', '지갑 맨 위 「🧾 환급」에서 면세로 산 것을 적으면, 돌려받을 세금을 엔·원으로 어림해 보여 줘요. 여권 주인별로 모이고, 5,000엔이 안 되면 알려 줘요.'],
+    ['route', 'var(--sky)', '이렇게 받아요 — 3단계', '살 때(여권·「환급은 어떻게?」 묻기) → 여행 중(쓰지 말고 기내 가방에) → 출국 날 짐 부치기 전에 공항 세관 키오스크. 2026년 11월부터 바뀐 방식을 쉽게 정리했어요.'],
+    ['check', 'var(--mint)', '공항 점검 · 상태 바꾸기', '출국 날 챙길 다섯 가지를 체크해요. 산 것마다 「샀어요 → 세관 확인 → 받았어요」를 눌러 바꿔요. 출국 날 오늘 화면에도 알려 줘요.'],
+    ['globe', 'var(--lav)', '가게에서 쓸 일본어', '「면세로 해 주세요」 「환급은 어떻게 받나요?」 같은 말을 누르면 일본어 소리가 나요.'],
+  ] },
   { v: '9.4', d: '2026-12-07', title: '예산을 엔화로도 · 일정 금액은 가족 합계로', items: [
     ['money', 'var(--mint)', '예산 옆에 엔화', '지갑 「💰 경비」의 예산·쓴 돈·남은 예산 아래에 엔화로 얼마쯤인지 함께 보여요(계산 환율 기준).'],
     ['receipt', 'var(--sky)', '예산 셈 칸도', '「예산은 이렇게 셈해요」의 예약·일정 비용·간식 여유·예비비와 1인 예상에도 엔화가 붙어요.'],
