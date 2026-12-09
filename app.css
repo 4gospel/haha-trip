@@ -2033,3 +2033,52 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 .rb-warn{background:color-mix(in srgb,#E8A400 12%,var(--rb-paper));border-color:color-mix(in srgb,#E8A400 35%,var(--rb-edge));border-left:4px solid #E8A400}
 #rb-print .rb-judge{background:#F3EFFC}
 #rb-print .rb-warn{background:#FDF3DC}
+/* 여행책 이북 기능 — 책갈피·형광펜·메모·찾기·화면 색 */
+.rb{--hl-y:#FFE066;--hl-g:#A8E6A1;--hl-p:#FFB3C7;--hl-b:#A9D2FF}
+.rb .rb-pg{-webkit-user-select:text;user-select:text}
+mark.rb-hl{color:inherit;border-radius:3px;padding:0 1px;cursor:pointer;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+mark.rb-hl.c-y{background:color-mix(in srgb,var(--hl-y) 75%,transparent)}
+mark.rb-hl.c-g{background:color-mix(in srgb,var(--hl-g) 75%,transparent)}
+mark.rb-hl.c-p{background:color-mix(in srgb,var(--hl-p) 75%,transparent)}
+mark.rb-hl.c-b{background:color-mix(in srgb,var(--hl-b) 75%,transparent)}
+mark.rb-hl.nt::after{content:"✎";font-size:.75em;margin-left:2px;color:var(--rb-acc);vertical-align:super}
+mark.rb-find{background:color-mix(in srgb,var(--sky) 35%,transparent);color:inherit;border-radius:3px;outline:2px solid color-mix(in srgb,var(--sky) 60%,transparent);animation:rbFind 2.4s ease-out 1}
+@keyframes rbFind{0%,40%{outline-color:var(--sky)}100%{outline-color:transparent}}
+.rb-pg.rb-bmk::before{content:"";position:absolute;top:0;right:22px;width:18px;height:30px;background:var(--rb-acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%);z-index:2}
+.rb-tb.rb-bmb{font-size:18px;filter:grayscale(1);opacity:.55}
+.rb-tb.rb-bmb.on{filter:none;opacity:1;background:color-mix(in srgb,var(--rb-acc) 18%,var(--rb-paper))}
+.rb-selbar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom));z-index:5;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:99px;background:var(--rb-paper);box-shadow:0 6px 24px rgba(0,0,0,.22);border:1px solid var(--rb-edge);white-space:nowrap;max-width:calc(100% - 20px)}
+.rb-selbar span{font-size:13px;font-weight:800;color:var(--rb-soft)}
+.rb-selbar button[class^="c-"]{width:32px;height:32px;border-radius:50%;border:2px solid var(--rb-paper);box-shadow:0 0 0 1px var(--rb-edge)}
+.rb-selbar .c-y,.rb-cpick .c-y{background:var(--hl-y)}.rb-selbar .c-g,.rb-cpick .c-g{background:var(--hl-g)}.rb-selbar .c-p,.rb-cpick .c-p{background:var(--hl-p)}.rb-selbar .c-b,.rb-cpick .c-b{background:var(--hl-b)}
+.rb-selmemo{min-height:36px;padding:0 12px;border-radius:99px;background:var(--rb-acc);color:#fff;font-weight:800;font-size:14px}
+.rb-cpick{display:flex;gap:12px;margin:12px 0}
+.rb-cpick button{width:44px;height:44px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px var(--line)}
+.rb-cpick button.on{border-color:var(--ink)}
+.rb-q{margin:8px 0;padding:10px 12px;border-radius:10px;font-size:15px;line-height:1.6;border-left:4px solid var(--line)}
+.rb-q.c-y{background:color-mix(in srgb,#FFE066 35%,transparent);border-color:#E8B800}.rb-q.c-g{background:color-mix(in srgb,#A8E6A1 35%,transparent);border-color:#4CAF50}.rb-q.c-p{background:color-mix(in srgb,#FFB3C7 35%,transparent);border-color:#E05A85}.rb-q.c-b{background:color-mix(in srgb,#A9D2FF 35%,transparent);border-color:#3D8BEA}
+span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
+.rb-prog2{display:flex;align-items:center;gap:10px;margin:4px 0 12px;font-size:13px;font-weight:700;color:var(--soft)}
+.rb-prog2 i{flex:1;height:6px;border-radius:6px;background:var(--fill);overflow:hidden}.rb-prog2 i b{display:block;height:100%;background:var(--coral);border-radius:6px}
+.rb-mtab{margin-bottom:12px}
+.rb-mbody{min-height:200px}
+.rb-mbody .in{width:100%;margin-bottom:10px}
+.rb-res{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:12px;background:var(--fill);margin:6px 0;font-size:15px;line-height:1.55;color:var(--ink)}
+.rb-res small{display:block;font-size:12px;font-weight:700;color:var(--soft);margin-bottom:2px}
+.rb-res b{background:color-mix(in srgb,var(--sky) 25%,transparent);border-radius:3px;padding:0 2px}
+.rb-res em{display:block;font-style:normal;font-size:14px;color:var(--soft);margin-top:4px}
+.rb-res:disabled{opacity:.5}
+.rb-mk{display:flex;gap:6px;align-items:stretch}.rb-mk .rb-res{flex:1;min-width:0}
+.rb-mkx{flex:none;width:44px;border-radius:12px;background:var(--fill);display:grid;place-items:center;margin:6px 0}
+.rb-mh{font-size:16px;margin:14px 0 4px}.rb-mh em{font-style:normal;color:var(--soft);font-size:13px}
+.rb-thseg{margin-top:6px}
+.rb-tp{flex:none;font-size:12px;font-weight:800;color:var(--rb-soft);padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--rb-edge) 60%,transparent)}
+.rb-tp.done{color:#fff;background:var(--mint)}
+@media (max-width:370px){.rb-ttl{display:none}.rb-top{justify-content:space-between}}
+/* 책 화면 색 — 자동(기기 따라)·종이·세피아·밤 */
+.rb[data-th="paper"]{--rb-desk:#EFE6D8;--rb-paper:#FFFDF8;--rb-ink:#2A2622;--rb-soft:#6E655B;--rb-edge:#E6DACB;--rb-acc:#C8673E;--rb-story:#FBF3E6;--rb-voice:#EEF4FC;--rb-tip:#EAF7F1;--rb-land:#F6F0E4;--rb-sea:#CFE2F4}
+.rb[data-th="sepia"]{--rb-desk:#E3D5BC;--rb-paper:#F5EBD7;--rb-ink:#3B2E21;--rb-soft:#6F5E49;--rb-edge:#DCCBAE;--rb-acc:#A4572E;--rb-story:#EEE0C6;--rb-voice:#E8E3D4;--rb-tip:#E5E5CC;--rb-land:#EEE2CA;--rb-sea:#CBD9DF}
+.rb[data-th="night"]{--rb-desk:#0D0F12;--rb-paper:#1B1C1F;--rb-ink:#E4DFD6;--rb-soft:#A39B8E;--rb-edge:#34322E;--rb-acc:#F09A6E;--rb-story:#25221E;--rb-voice:#1C2330;--rb-tip:#18261F;--rb-land:#24221E;--rb-sea:#1D3146;--hl-y:#8A7316;--hl-g:#2F6B3A;--hl-p:#7A3150;--hl-b:#2B5A8C}
+.rb[data-th="night"] .rb-era span{background:hsl(calc(20 + var(--i)*26) 25% 22%);color:#eee}
+.rb[data-th="paper"] .rb-era span,.rb[data-th="sepia"] .rb-era span{background:hsl(calc(20 + var(--i)*26) 70% 92%);color:#2a2622}
+@media (prefers-color-scheme:dark){.rb:not([data-th]),.rb[data-th=""]{--hl-y:#8A7316;--hl-g:#2F6B3A;--hl-p:#7A3150;--hl-b:#2B5A8C}}

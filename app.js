@@ -2825,7 +2825,7 @@ function rbPageHtml(R, t, b, i, st) {
   const go = (n, label) => st ? '<a class="rb-pn" href="#rbp-' + n + '">' + label.replace(/<em class="num">\d+<\/em>/, '').replace(/ \d+쪽$/, ' 읽기') + '</a>' : '<button class="rb-pn" data-rb="go" data-v="' + n + '">' + label + '</button>';
   const sid = st ? ' id="rbp-' + i + '"' : '';
   if (x.k === 'cover') return '<section class="rb-pg rb-cover"' + sid + '><img class="rb-cimg" src="img/' + b.cover + '.webp" alt=""><div class="rb-cin"><small>하하가족여행 문고 · ' + esc(b.ed) + '</small><h1>' + esc(b.title) + '</h1><p>' + esc(b.sub) + '</p><div class="rb-who">' + (t.members || []).map(n => '<span>' + esc((fam(n) || {}).role || n) + '</span>').join('') + '</div>' + (st ? '' : '<button class="rb-start" data-rb="go" data-v="1">펼치기 ›</button>') + '</div></section>';
-  if (x.k === 'toc') return '<section class="rb-pg"' + sid + '><div class="rb-run">차례</div><h2>차례</h2><ol class="rb-toc">' + R.chs.map(c => '<li>' + (st ? '<a href="#rbp-' + c.at + '">' : '<button data-rb="go" data-v="' + c.at + '">') + '<i>' + c.ic + '</i><b>' + esc(c.t) + '</b>' + (st ? '</a>' : '<em class="num">' + (c.at + 1) + '</em></button>') + '</li>').join('') + '</ol>' + (st ? '' : '<p class="small-note">장 이름을 누르면 바로 가요. 읽던 쪽은 저절로 기억해요.</p>') + '</section>';
+  if (x.k === 'toc') return '<section class="rb-pg"' + sid + '><div class="rb-run">차례</div><h2>차례</h2><ol class="rb-toc">' + R.chs.map(c => '<li>' + (st ? '<a href="#rbp-' + c.at + '">' : '<button data-rb="go" data-v="' + c.at + '">') + '<i>' + c.ic + '</i><b>' + esc(c.t) + '</b>' + (st ? '</a>' : rbTocProg(c) + '<em class="num">' + (c.at + 1) + '</em></button>') + '</li>').join('') + '</ol>' + (st ? '' : '<p class="small-note">장 이름을 누르면 바로 가요. ✓는 다 읽은 장이에요. 읽던 쪽·책갈피·형광펜은 저절로 기억해요.</p>') + '</section>';
   if (x.k === 'open') { const c = x.c; return '<section class="rb-pg rb-open"' + sid + '><figure class="rb-oimg"><img src="img/' + c.cover + '.webp" alt="">' + (c.note ? '<figcaption>' + esc(c.note) + '</figcaption>' : '') + '</figure><div class="rb-oin"><small>' + (c.id === 'end' ? '' : '제 ' + c.no + ' 장') + '</small><h2><i>' + c.ic + '</i> ' + esc(c.t) + '</h2><p>' + esc(c.intro || '') + '</p><ul class="rb-olist">' + c.pages.map((p, k) => '<li>' + go(c.at + 1 + k, esc(p.h) + '<em class="num">' + (c.at + 2 + k) + '</em>') + '</li>').join('') + '</ul></div></section>'; }
   const c = x.c, p = x.p;
   let body = p.b || '';
@@ -2862,6 +2862,7 @@ function rbPaint(dir) {
   el.querySelector('.rb-prog span').textContent = (wide && R.i + 1 < n ? (R.i + 1) + '–' + last : (R.i + 1)) + ' / ' + n;
   el.querySelector('[data-rb="prev"]').disabled = R.i <= 0; el.querySelector('[data-rb="next"]').disabled = last >= n;
   LS.set(RB_KEY(R.t), R.i);
+  rbDecorate();
 }
 function rbTurn(d) { if (!RB) return; const step = rbWide() ? 2 : 1, ni = RB.i + d * step; if (ni < 0 || ni >= RB.P.length) return; RB.i = ni; buzz(); rbPaint(matchMedia('(prefers-reduced-motion: reduce)').matches ? '' : d > 0 ? 'next' : 'prev'); }
 function rbGo(i) { if (!RB) return; RB.i = i; rbPaint('next'); }
@@ -2871,10 +2872,11 @@ function rbOpen(t, at) {
   const R = rbBuild(t, b), saved = LS.get(RB_KEY(t), 0);
   RB = Object.assign(R, { t, b, i: at != null ? at : (+saved || 0), h: false });
   const el = document.createElement('div'); el.id = 'reader'; el.className = 'rb'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', b.title);
-  el.innerHTML = '<div class="rb-top"><button class="rb-x" data-rb="close" aria-label="책 닫기">' + ic('back') + '</button><div class="rb-ttl"></div><button class="rb-tb rb-fs" data-rb="fs" aria-label="글자 크기">가<small>가</small></button><button class="rb-tb" data-rb="go" data-v="1">차례</button><button class="rb-tb" data-act="rb-get" aria-label="PDF·EPUB 받기">⋯</button></div>' +
+  el.innerHTML = '<div class="rb-top"><button class="rb-x" data-rb="close" aria-label="책 닫기">' + ic('back') + '</button><div class="rb-ttl"></div><button class="rb-tb rb-bmb" data-rb="bm" aria-label="책갈피" title="책갈피">🔖</button><button class="rb-tb rb-fs" data-rb="fs" aria-label="글자 크기">가<small>가</small></button><button class="rb-tb" data-rb="go" data-v="1">차례</button><button class="rb-tb" data-rb="menu" aria-label="책 메뉴 — 찾기·내 표시·화면·받기" title="찾기·내 표시·화면 색·받기">☰</button></div>' +
     '<div class="rb-stage"><div class="rb-sheet"></div></div>' +
+    '<div class="rb-selbar" hidden><span>형광펜</span>' + RB_HLC.map(([k, n]) => '<button class="c-' + k + '" data-rb="hlnew" data-v="' + k + '" aria-label="' + n + ' 형광펜"></button>').join('') + '<button class="rb-selmemo" data-rb="hlmemo">✎ 메모</button></div>' +
     '<div class="rb-bot"><button class="rb-nb" data-rb="prev" aria-label="앞 쪽">‹</button><div class="rb-prog"><i></i><span class="num"></span></div><button class="rb-nb" data-rb="next" aria-label="다음 쪽">›</button></div>';
-  el.dataset.fs = rbFs();
+  el.dataset.fs = rbFs(); el.dataset.th = rbTh();
   document.body.appendChild(el); document.body.classList.add('rb-on'); document.body.style.overflow = 'hidden';
   if (!POP_SKIP) { history.pushState({ rb: 1 }, ''); RB.h = true; }
   el.addEventListener('click', e => {
@@ -2882,13 +2884,19 @@ function rbOpen(t, at) {
     const a = b2.dataset.rb;
     if (a === 't10') { const k = +b2.dataset.v, cur = LS.get(RB_T10(RB.t), []), on = !cur.includes(k); LS.set(RB_T10(RB.t), on ? cur.concat(k) : cur.filter(x => x !== k)); b2.classList.toggle('done', on); b2.setAttribute('aria-checked', on); if (on) buzz(); return; }
     if (a === 'fs') { const n = RB_FS[(RB_FS.indexOf(rbFs()) + 1) % RB_FS.length]; LS.set('rb.fs', n); el.dataset.fs = n; toast(['보통 글씨', '큰 글씨', '아주 큰 글씨'][RB_FS.indexOf(n)]); return; }
+    if (a === 'bm') return rbBmToggle();
+    if (a === 'menu') return rbMenu();
+    if (a === 'hl') return rbHlEdit(b2.dataset.v);
+    if (a === 'hlnew') return rbHlNew(b2.dataset.v, false);
+    if (a === 'hlmemo') return rbHlNew('y', true);
     if (a === 'close') rbClose(); else if (a === 'prev') rbTurn(-1); else if (a === 'next') rbTurn(1); else if (a === 'go') rbGo(+b2.dataset.v);
   });
-  // 쓸어 넘기기 (옆으로) — 위아래는 쪽 안에서 스크롤
+  el.querySelector('.rb-selbar').addEventListener('mousedown', e => e.preventDefault());
+  // 쓸어 넘기기 (옆으로) — 위아래는 쪽 안에서 스크롤 · 글자를 고르는 중엔 넘기지 않음
   const stage = el.querySelector('.rb-stage'); let sx = 0, sy = 0, dx = 0, on = false, lock = '';
   stage.addEventListener('touchstart', e => { const p = e.touches[0]; sx = p.clientX; sy = p.clientY; dx = 0; on = true; lock = ''; }, { passive: true });
-  stage.addEventListener('touchmove', e => { if (!on) return; const p = e.touches[0]; const ddx = p.clientX - sx, ddy = p.clientY - sy; if (!lock && (Math.abs(ddx) > 10 || Math.abs(ddy) > 10)) lock = Math.abs(ddx) > Math.abs(ddy) * 1.2 ? 'x' : 'y'; if (lock === 'x') { dx = ddx; el.querySelector('.rb-sheet').style.transform = 'translateX(' + dx * .6 + 'px)'; } }, { passive: true });
-  stage.addEventListener('click', e => { if (lock === 'x' || e.target.closest('a,button,[data-rb],[data-act],summary,details,input')) return; const r = stage.getBoundingClientRect(), x = e.clientX - r.left; if (x < r.width * .16) rbTurn(-1); else if (x > r.width * .84) rbTurn(1); });
+  stage.addEventListener('touchmove', e => { if (!on) return; const p = e.touches[0]; const ddx = p.clientX - sx, ddy = p.clientY - sy; if (!lock && (Math.abs(ddx) > 10 || Math.abs(ddy) > 10)) lock = rbSelRange() ? 'y' : Math.abs(ddx) > Math.abs(ddy) * 1.2 ? 'x' : 'y'; if (lock === 'x') { dx = ddx; el.querySelector('.rb-sheet').style.transform = 'translateX(' + dx * .6 + 'px)'; } }, { passive: true });
+  stage.addEventListener('click', e => { if (lock === 'x' || String(getSelection() || '').trim() || e.target.closest('a,button,mark,[data-rb],[data-act],summary,details,input')) return; const r = stage.getBoundingClientRect(), x = e.clientX - r.left; if (x < r.width * .16) rbTurn(-1); else if (x > r.width * .84) rbTurn(1); });
   stage.addEventListener('touchend', () => { if (!on) return; on = false; const sh = el.querySelector('.rb-sheet'); sh.style.transform = ''; if (lock === 'x' && Math.abs(dx) > 55) rbTurn(dx < 0 ? 1 : -1); });
   rbPaint('');
 }
@@ -2906,7 +2914,173 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); rbTurn(-1); }
   else if (e.key === 'Escape') rbClose();
   else if (e.key === 'Home') rbGo(0);
+  else if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f')) { e.preventDefault(); rbMenu('find'); }
+  else if (e.key.toLowerCase() === 'b' && !e.metaKey && !e.ctrlKey) rbBmToggle();
 });
+/* ---------- 여행책 이북 기능 — 책갈피·형광펜·메모·찾기·화면 색·읽은 만큼 (이 기기·사람마다 haha.rb.mk.<여행>.<사람>) ---------- */
+const RB_MK = t => 'rb.mk.' + t.id + '.' + ME;
+const RB_HLC = [['y', '노랑'], ['g', '초록'], ['p', '분홍'], ['b', '파랑']];
+const RB_TH = [['', '자동'], ['paper', '종이'], ['sepia', '세피아'], ['night', '밤']];
+const rbTh = () => { const v = LS.get('rb.th', ''); return RB_TH.some(x => x[0] === v) ? v : ''; };
+function rbMk() { const m = (RB && LS.get(RB_MK(RB.t), null)) || {}; m.bm = m.bm || {}; m.hl = m.hl || []; m.seen = m.seen || {}; return m; }
+const rbMkSave = m => { if (RB) LS.set(RB_MK(RB.t), m); };
+/** 쪽의 이름표 — 장 아이디 + 쪽 제목(쪽 번호가 바뀌어도 표시가 따라가게) */
+const rbKey = (R, i) => { const x = R.P[i]; if (!x) return ''; return x.k === 'page' ? x.c.id + '|' + x.p.h : x.k === 'open' ? x.c.id + '|#' : x.k; };
+const rbIdxOf = (R, key) => { if (!R.keys) R.keys = R.P.map((x, i) => rbKey(R, i)); return R.keys.indexOf(key); };
+/** 글자 지도 — 글 칸 안의 글자 조각(그림 지도 SVG 속 글자는 뺌) */
+function rbTxt(root) {
+  const nodes = []; let txt = '';
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement && n.parentElement.closest('svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  let n; while ((n = w.nextNode())) { nodes.push([n, txt.length]); txt += n.nodeValue; }
+  return { nodes, txt };
+}
+function rbOff(map, container, offset) {
+  const hit = map.nodes.find(([n]) => n === container); if (hit) return hit[1] + offset;
+  let probe = container.nodeType === 1 ? (container.childNodes[offset] || null) : container;
+  if (!probe) { let p = container; while (p && !p.nextSibling) p = p.parentNode; probe = p ? p.nextSibling : null; }
+  if (!probe) return map.txt.length;
+  const after = map.nodes.find(([n]) => probe === n || (probe.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING) || probe.contains(n));
+  return after ? after[1] : map.txt.length;
+}
+/** start~end 글자를 <mark>로 감싸기(여러 조각에 걸쳐도) */
+function rbWrap(root, start, end, make) {
+  const map = rbTxt(root), segs = [];
+  map.nodes.forEach(([n, s0]) => { const s1 = s0 + n.nodeValue.length, a = Math.max(start, s0), b = Math.min(end, s1); if (a < b && n.nodeValue.slice(a - s0, b - s0).trim()) segs.push([n, a - s0, b - s0]); });
+  segs.slice().reverse().forEach(([n, a, b], k) => { let mid = n; if (a > 0) mid = n.splitText(a); if (b - a < mid.nodeValue.length) mid.splitText(b - a); const m = make(k === 0); mid.parentNode.insertBefore(m, mid); m.appendChild(mid); });
+  return segs.length;
+}
+function rbFindIn(txt, h) {
+  let i = txt.indexOf(h.pre + h.t + h.post); if (i >= 0) return i + h.pre.length;
+  i = txt.indexOf(h.pre + h.t); if (i >= 0) return i + h.pre.length;
+  i = txt.indexOf(h.t + h.post); if (i >= 0) return i;
+  return txt.indexOf(h.t);
+}
+function rbHlApply(body, h) {
+  const map = rbTxt(body), s = rbFindIn(map.txt, h); if (s < 0) return false;
+  rbWrap(body, s, s + h.t.length, last => { const m = document.createElement('mark'); m.className = 'rb-hl c-' + h.c + (last && h.n ? ' nt' : ''); m.dataset.rb = 'hl'; m.dataset.v = h.id; if (last && h.n) m.title = h.n; return m; });
+  return true;
+}
+/** 쪽을 그린 뒤 — 형광펜·책갈피·읽은 표시·찾은 낱말 */
+function rbDecorate() {
+  if (!RB) return; const R = RB, el = $('#reader'); if (!el) return;
+  const m = rbMk(), leaves = el.querySelectorAll('.rb-sheet .rb-leaf'); let any = false, changed = false;
+  leaves.forEach((l, j) => {
+    const i = R.i + j, key = rbKey(R, i); if (!key) return;
+    if (!m.seen[key]) { m.seen[key] = 1; changed = true; }
+    const pg = l.querySelector('.rb-pg'); if (pg) pg.classList.toggle('rb-bmk', !!m.bm[key]);
+    if (m.bm[key]) any = true;
+    const body = l.querySelector('.rb-body'); if (!body) return;
+    m.hl.filter(h => h.k === key).forEach(h => rbHlApply(body, h));
+    if (R.flash) { const map = rbTxt(body), at = map.txt.toLowerCase().indexOf(R.flash.toLowerCase()); if (at >= 0) { rbWrap(body, at, at + R.flash.length, () => { const f = document.createElement('mark'); f.className = 'rb-find'; return f; }); const f = body.querySelector('.rb-find'); if (f) setTimeout(() => f.scrollIntoView({ block: 'center', behavior: 'smooth' }), 120); } }
+  });
+  R.flash = '';
+  if (changed) rbMkSave(m);
+  const bb = el.querySelector('[data-rb="bm"]'); if (bb) { bb.classList.toggle('on', any); bb.setAttribute('aria-pressed', any); }
+}
+function rbRedecorate() { const el = $('#reader'); if (!el) return; el.querySelectorAll('mark.rb-hl,mark.rb-find').forEach(mk => { const p = mk.parentNode; mk.replaceWith(...mk.childNodes); p.normalize(); }); rbDecorate(); }
+function rbBmToggle() {
+  if (!RB) return; const R = RB, key = rbKey(R, R.i), x = R.P[R.i], m = rbMk();
+  if (m.bm[key]) { delete m.bm[key]; toast('책갈피를 뺐어요'); } else { m.bm[key] = { at: Date.now(), h: x.p ? x.p.h : x.c ? x.c.t : R.b.title }; buzz(); toast('🔖 책갈피를 꽂았어요'); }
+  rbMkSave(m); rbDecorate();
+}
+/* 글자를 고르면 아래에 형광펜 막대 */
+function rbSelRange() {
+  const sel = getSelection(); if (!RB || !sel || sel.isCollapsed || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0), body = (r.commonAncestorContainer.nodeType === 1 ? r.commonAncestorContainer : r.commonAncestorContainer.parentElement).closest('.rb-body');
+  if (!body || !body.closest('#reader') || !String(sel).trim()) return null;
+  return { r, body };
+}
+document.addEventListener('selectionchange', () => {
+  const el = $('#reader'); if (!el) return; const bar = el.querySelector('.rb-selbar'); if (!bar) return;
+  const s = rbSelRange(); clearTimeout(RB.selT);
+  if (s) { RB.sel = { r: s.r.cloneRange(), body: s.body }; bar.hidden = false; }
+  else RB.selT = setTimeout(() => { bar.hidden = true; }, 450);
+});
+function rbHlNew(c, memo) {
+  if (!RB || !RB.sel) return; const { r, body } = RB.sel, map = rbTxt(body);
+  let a = rbOff(map, r.startContainer, r.startOffset), b = rbOff(map, r.endContainer, r.endOffset);
+  while (a < b && /\s/.test(map.txt[a])) a++; while (b > a && /\s/.test(map.txt[b - 1])) b--;
+  if (b <= a) return;
+  const leaf = body.closest('.rb-leaf'), leaves = [...$('#reader').querySelectorAll('.rb-sheet .rb-leaf')], key = rbKey(RB, RB.i + Math.max(0, leaves.indexOf(leaf)));
+  const h = { id: uid('h'), k: key, t: map.txt.slice(a, b).slice(0, 600), pre: map.txt.slice(Math.max(0, a - 24), a), post: map.txt.slice(b, b + 24), c, n: '', at: Date.now() };
+  const m = rbMk(); m.hl.push(h); rbMkSave(m);
+  getSelection().removeAllRanges(); RB.sel = null; const bar = $('#reader .rb-selbar'); if (bar) bar.hidden = true;
+  rbRedecorate(); buzz();
+  if (memo) rbHlEdit(h.id); else toast('형광펜을 칠했어요 · 누르면 메모를 달아요');
+}
+function rbHlEdit(id) {
+  const m = rbMk(), h = m.hl.find(x => x.id === id); if (!h) return;
+  let col = h.c;
+  openSheet('<h2>형광펜 · 메모</h2><blockquote class="rb-q c-' + esc(h.c) + '">' + esc(h.t) + '</blockquote>' +
+    '<div class="rb-cpick">' + RB_HLC.map(([k, n]) => '<button class="c-' + k + (k === h.c ? ' on' : '') + '" data-x="c" data-v="' + k + '" aria-label="' + n + '"></button>').join('') + '</div>' +
+    '<label class="f"><span class="muted small">메모</span><textarea class="in" id="rb-note" rows="4" placeholder="떠오른 생각, 가족에게 할 말, 꼭 해 볼 일…">' + esc(h.n || '') + '</textarea></label>' +
+    '<div class="sheet-acts"><button class="btn danger" data-x="del">지우기</button><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" data-x="save">' + ic('check') + '저장</button></div>', el => {
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x, mm = rbMk(), hh = mm.hl.find(y => y.id === id);
+        if (x === 'c') { col = b.dataset.v; el.querySelectorAll('.rb-cpick button').forEach(q => q.classList.toggle('on', q === b)); el.querySelector('.rb-q').className = 'rb-q c-' + col; return; }
+        if (x === 'del') { mm.hl = mm.hl.filter(y => y.id !== id); rbMkSave(mm); closeSheet(); rbRedecorate(); toast('형광펜을 지웠어요'); return; }
+        if (x === 'save' && hh) { hh.c = col; hh.n = el.querySelector('#rb-note').value.trim().slice(0, 2000); rbMkSave(mm); closeSheet(); rbRedecorate(); toast('저장했어요'); }
+      });
+      if (!h.n) setTimeout(() => { const ta = el.querySelector('#rb-note'); if (ta && matchMedia('(hover:hover)').matches) ta.focus(); }, 80);
+    });
+}
+/* 책 메뉴 — 찾기 · 내 표시 · 화면 색 · 받아 두기 */
+function rbPlain(R) {
+  if (R.plain) return R.plain;
+  const box = document.implementation.createHTMLDocument('').createElement('div');
+  R.plain = R.P.map((x, i) => { box.innerHTML = rbPageHtml(R, R.t, R.b, i, true); box.querySelectorAll('svg,.rb-more').forEach(e => e.remove()); return (box.textContent || '').replace(/\s+/g, ' ').trim(); });
+  return R.plain;
+}
+function rbFindHtml(q) {
+  if (!RB || !q.trim()) return '<div class="muted small">두 글자 넘게 적으면 책 전체에서 찾아요.</div>';
+  q = q.trim(); if (q.length < 2) return '<div class="muted small">두 글자 넘게 적어 주세요.</div>';
+  const R = RB, P = rbPlain(R), out = []; const ql = q.toLowerCase();
+  P.forEach((s, i) => { let at = s.toLowerCase().indexOf(ql), n = 0; while (at >= 0 && n < 3 && out.length < 60) { const a = Math.max(0, at - 30), b = Math.min(s.length, at + q.length + 40); out.push({ i, snip: (a ? '…' : '') + esc(s.slice(a, at)) + '<b>' + esc(s.slice(at, at + q.length)) + '</b>' + esc(s.slice(at + q.length, b)) + (b < s.length ? '…' : '') }); at = s.toLowerCase().indexOf(ql, at + q.length); n++; } });
+  if (!out.length) return '<div class="muted small">「' + esc(q) + '」을(를) 찾지 못했어요.</div>';
+  return '<div class="muted small">' + out.length + (out.length >= 60 ? '곳 넘게' : '곳') + '</div>' + out.map(o => { const x = R.P[o.i]; return '<button class="rb-res" data-x="go" data-v="' + o.i + '" data-q="' + esc(q) + '"><small>' + esc(x.c ? x.c.ic + ' ' + x.c.t : '') + ' · ' + (o.i + 1) + '쪽</small><span>' + o.snip + '</span></button>'; }).join('');
+}
+function rbMarksHtml() {
+  const R = RB, m = rbMk();
+  const bms = Object.entries(m.bm).map(([k, v]) => ({ k, v, i: rbIdxOf(R, k) })).sort((a, b) => a.i - b.i);
+  const hls = m.hl.map(h => ({ h, i: rbIdxOf(R, h.k) })).sort((a, b) => a.i - b.i || a.h.at - b.h.at);
+  const pg = i => i >= 0 ? (i + 1) + '쪽' : '찾지 못함';
+  let h = '<h3 class="rb-mh">🔖 책갈피 <em>' + bms.length + '</em></h3>' + (bms.length ? bms.map(b => '<button class="rb-res" data-x="go" data-v="' + b.i + '"' + (b.i < 0 ? ' disabled' : '') + '><small>' + pg(b.i) + '</small><span>' + esc(b.v.h || '') + '</span></button>').join('') : '<div class="muted small">읽다가 위의 🔖를 누르면 꽂혀요.</div>');
+  h += '<h3 class="rb-mh">🖍️ 형광펜·메모 <em>' + hls.length + '</em></h3>' + (hls.length ? hls.map(({ h: x, i }) => '<div class="rb-mk"><button class="rb-res c-' + esc(x.c) + '" data-x="go" data-v="' + i + '"' + (i < 0 ? ' disabled' : '') + '><small>' + pg(i) + '</small><span class="rb-q c-' + esc(x.c) + '">' + esc(x.t.slice(0, 140)) + '</span>' + (x.n ? '<em>✎ ' + esc(x.n.slice(0, 200)) + '</em>' : '') + '</button><button class="rb-mkx" data-x="hl" data-v="' + esc(x.id) + '" aria-label="고치기">' + ic('pen') + '</button></div>').join('') : '<div class="muted small">읽다가 글자를 꾹 눌러(컴퓨터는 끌어서) 고르면 아래에 형광펜 막대가 나와요.</div>');
+  return h;
+}
+function rbMenu(tab) {
+  if (!RB) return; const R = RB, m = rbMk(), seen = R.P.filter((x, i) => m.seen[rbKey(R, i)]).length, pct = Math.round(seen / R.P.length * 100);
+  tab = tab || 'find';
+  openSheet('<h2>책 메뉴</h2>' +
+    '<div class="rb-prog2"><span>읽은 만큼</span><i><b style="width:' + pct + '%"></b></i><em class="num">' + pct + '% · ' + seen + '/' + R.P.length + '쪽</em></div>' +
+    '<div class="seg rb-mtab" role="tablist">' + [['find', '🔍 찾기'], ['marks', '🔖 내 표시'], ['look', '🎨 화면'], ['get', '📥 받기']].map(([k, n]) => '<button role="tab" aria-selected="' + (k === tab) + '" class="' + (k === tab ? 'on' : '') + '" data-x="tab" data-v="' + k + '">' + n + '</button>').join('') + '</div>' +
+    '<div class="rb-mbody"></div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>', el => {
+      const body = el.querySelector('.rb-mbody');
+      const show = k => {
+        el.querySelectorAll('.rb-mtab button').forEach(b => { const on = b.dataset.v === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+        if (k === 'find') { body.innerHTML = '<input class="in" id="rb-q" type="search" enterkeyhint="search" placeholder="예: 면세, 제2터미널, 다코야키" value="' + esc(RB.lastQ || '') + '"><div class="rb-results">' + rbFindHtml(RB.lastQ || '') + '</div>'; const q = body.querySelector('#rb-q'); let tm; q.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { RB.lastQ = q.value; body.querySelector('.rb-results').innerHTML = rbFindHtml(q.value); }, 220); }); if (matchMedia('(hover:hover)').matches) setTimeout(() => q.focus(), 60); }
+        else if (k === 'marks') body.innerHTML = rbMarksHtml();
+        else if (k === 'look') body.innerHTML = '<div class="muted small">책 화면 색</div><div class="seg rb-thseg">' + RB_TH.map(([v, n]) => '<button class="' + (rbTh() === v ? 'on' : '') + '" data-x="th" data-v="' + v + '">' + n + '</button>').join('') + '</div>' +
+          '<div class="muted small" style="margin-top:12px">글자 크기</div><div class="seg rb-thseg">' + RB_FS.map((v, j) => '<button class="' + (rbFs() === v ? 'on' : '') + '" data-x="fs" data-v="' + v + '">' + ['보통', '크게', '아주 크게'][j] + '</button>').join('') + '</div>' +
+          '<div class="muted small" style="margin-top:12px">「자동」은 휴대폰이 밝으면 종이, 어두우면 밤 화면이에요. 읽던 쪽·책갈피·형광펜은 이 휴대폰에 사람마다 따로 기억해요.</div>';
+        else body.innerHTML = '<div class="newpick"><button data-act="rb-pdf">' + ib('book', 'var(--coral)') + '<span><b>PDF로 받기</b><small>인쇄 창에서 「PDF로 저장」을 골라요 (A5 책 크기)</small></span></button><button data-act="rb-epub">' + ib('book', 'var(--sky)') + '<span><b>EPUB(전자책)으로 받기</b><small>애플 북스·구글 플레이 북·리디 같은 전자책 앱에서 열려요</small></span></button></div><div class="muted small">파일에는 형광펜·메모가 들어가지 않아요.</div>';
+      };
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+        if (x === 'tab') show(b.dataset.v);
+        else if (x === 'go') { const i = +b.dataset.v; if (i < 0) return; if (b.dataset.q) RB.flash = b.dataset.q; closeSheet(); setTimeout(() => rbGo(i), 30); }
+        else if (x === 'hl') { closeSheet(); setTimeout(() => rbHlEdit(b.dataset.v), 60); }
+        else if (x === 'th') { LS.set('rb.th', b.dataset.v); const r = $('#reader'); if (r) r.dataset.th = b.dataset.v; show('look'); }
+        else if (x === 'fs') { LS.set('rb.fs', b.dataset.v); const r = $('#reader'); if (r) r.dataset.fs = b.dataset.v; show('look'); }
+      });
+      show(tab);
+    });
+}
+/** 차례 옆 읽은 만큼 — 다 읽은 장 ✓, 읽는 중이면 3/7 */
+function rbTocProg(c) {
+  if (!RB) return ''; const m = rbMk(), keys = [c.id + '|#'].concat(c.pages.map(p => c.id + '|' + p.h)), n = keys.filter(k => m.seen[k]).length;
+  return n === keys.length ? '<span class="rb-tp done">✓</span>' : n ? '<span class="rb-tp">' + n + '/' + keys.length + '</span>' : '';
+}
 function bookCard(t) {
   const b = bookFor(t); if (!b) return '';
   const R = rbBuild(t, b), saved = +LS.get(RB_KEY(t), 0) || 0;
@@ -4085,6 +4259,10 @@ async function aiEdit() {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.7', d: '2026-12-09', title: '여행책을 이북처럼 읽어요', items: [
+    ['book', 'var(--coral)', '책갈피·형광펜·메모', '읽다가 🔖로 책갈피를 꽂고, 글자를 꾹 눌러 고르면 네 가지 색 형광펜을 칠해요. 칠한 곳을 누르면 메모를 달아요.'],
+    ['bulb', 'var(--sky)', '책 전체 찾기', '☰ 책 메뉴에서 「면세」, 「제2터미널」처럼 찾고 싶은 말을 적으면 그 쪽으로 바로 가서 낱말을 비춰 줘요.'],
+    ['sun', 'var(--sun)', '밤 화면·읽은 만큼', '화면 색을 자동·종이·세피아·밤에서 골라요. 차례에는 다 읽은 장에 ✓, 책 메뉴에는 읽은 만큼(%)이 보여요.']] },
   { v: '9.6', d: '2026-12-09', title: '여행책에 바뀐 일정과 2026년 새 규칙을 더했어요', items: [
     ['book', 'var(--sky)', '2장 「우리 여행 4일」', '바뀐 일정을 날마다 한 쪽씩, 실제로 걷는 순서대로 미리 걸어 봐요. 제주항공은 간사이공항 제2터미널이라 역까지 무료 셔틀버스를 타요.'],
     ['ticket', 'var(--coral)', '3장 「달라진 일본 여행」', '면세는 공항에서 돌려받는 방식, 출국세 3,000엔, 비행기 안 보조배터리 금지, 오사카 길거리 흡연 금지, 반입 금지 음식까지 근거와 함께 모았어요.'],
