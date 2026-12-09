@@ -2028,3 +2028,8 @@ html.solid:root[data-theme="dark"] .nav,:root[data-theme="dark"].solid .nav{back
 :root[data-theme="dark"] .tf-hero{background:linear-gradient(135deg,color-mix(in srgb,var(--coral) 22%,var(--card)),var(--card))}:root[data-theme="dark"] .tf-hero>b{color:#FF9A7A}:root[data-theme="dark"] .tf-st{background:color-mix(in srgb,var(--cc) 24%,var(--card))}
 .say-chip small[lang="ja"]{font-size:13px;color:var(--ink);opacity:.8}
 .tf-hero .tf-when b{font-weight:900;color:var(--coral-ink,#B93D10)}
+/* 여행책 상자 — ⚖️ 어떻게 볼까(보라) · ⚠️🚫🌏 주의(주황) */
+.rb-judge{background:color-mix(in srgb,var(--lav) 12%,var(--rb-paper));border-color:color-mix(in srgb,var(--lav) 35%,var(--rb-edge));border-left:4px solid var(--lav)}
+.rb-warn{background:color-mix(in srgb,#E8A400 12%,var(--rb-paper));border-color:color-mix(in srgb,#E8A400 35%,var(--rb-edge));border-left:4px solid #E8A400}
+#rb-print .rb-judge{background:#F3EFFC}
+#rb-print .rb-warn{background:#FDF3DC}
