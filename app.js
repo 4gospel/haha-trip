@@ -3215,6 +3215,10 @@ const mask = s => String(s || '').replace(/^(.{4}).*$/, (m, a) => a + '•'.repe
 const MONS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const ppDate = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return d || ''; const [y, m, dd] = d.split('-'); return dd + ' ' + Number(m) + '월/' + MONS[Number(m) - 1] + ' ' + y; };
 function leftText(from, to) { const n = dayDiff(from, to); if (n < 0) return '만료됨'; const y = Math.floor(n / 365), mo = Math.floor(n % 365 / 30.4); return (y ? y + '년 ' : '') + mo + '개월'; }
+/* 태극기 — 건·곤·감·리 괘까지 정해진 비율(3:2) 그대로 그린 그림 */
+const KR_FLAG = '<svg class="pp-flag" viewBox="-36 -24 72 48" role="img" aria-label="태극기"><path fill="#fff" d="M-36-24h72v48h-72z"/>' +
+  '<g transform="rotate(-56.3099)"><path stroke="#000" stroke-width="2" d="M-6-25H6M-6-22H6M-6-19H6M-6 25H6M-6 22H6M-6 19H6"/><path stroke="#fff" d="M0 17v10"/><circle fill="#CD2E3A" r="12"/><path fill="#0047A0" d="M0-12A6 6 0 0 0 0 0A6 6 0 0 1 0 12A12 12 0 0 1 0-12Z"/></g>' +
+  '<g transform="rotate(-123.6901)"><path stroke="#000" stroke-width="2" d="M-6-25H6M-6-22H6M-6-19H6M-6 25H6M-6 22H6M-6 19H6"/><path stroke="#fff" d="M0-23.5v3M0 17v3.5M0 23.5v3"/></g></svg>';
 function passportPage(t) {
   if (PASSPORTS == null) { loadPassports(); return '<div class="card empty">여권 정보를 불러오는 중…</div>'; }
   const mem = (t.members || []);
@@ -3231,7 +3235,7 @@ function passportPage(t) {
     const f = faceOf(n);
     const pf = (open && REVEAL[p.id]) || p, num = open ? (pf.number || '') : mask(p.number);
     const mrz1 = ('P' + (p.type || 'M') + 'KOR' + String(p.surname || '').replace(/\s/g, '<') + '<<' + String(p.given || '').replace(/\s/g, '<') + '<'.repeat(44)).slice(0, 44);
-    h += '<div class="ppcard"><div class="pp-top"><span>여권 <i>PASSPORT</i></span><span>대한민국 <i>REPUBLIC OF KOREA</i></span><span class="pp-chip"></span></div>' +
+    h += '<div class="ppcard"><div class="pp-top"><span>여권 <i>PASSPORT</i></span><span>대한민국 <i>REPUBLIC OF KOREA</i></span>' + KR_FLAG + '</div>' +
       '<div class="pp-body"><div class="pp-photo">' + (f ? '<img src="img/face-' + f + '-pp.webp" alt="" data-fb="img/face-' + f + '.webp">' : av(n, 80)) + '</div><div class="pp-f">' +
       '<div class="pp-row"><div><small>여권번호 / No.</small><button class="pp-v mono" data-act="pass-reveal" data-v="' + esc(p.id) + '">' + esc(num) + '</button></div></div>' +
       '<div><small>성 / Surname</small><b class="pp-v">' + esc(p.surname || '—') + '</b></div>' +

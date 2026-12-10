@@ -538,7 +538,7 @@ details.more .f{margin-top:6px}
 .pp-top{display:flex;align-items:center;gap:10px;padding:12px 14px 6px;font-weight:800;font-size:14px;color:#24345A}
 .pp-top span:nth-child(2){margin-left:auto}
 .pp-top i{font-style:normal;font-weight:700;letter-spacing:.04em;margin-left:4px}
-.pp-chip{width:32px;height:22px;border-radius:4px;background:linear-gradient(135deg,#D8C46A,#B39A3A);box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+.pp-flag{display:block;flex:none;width:36px;height:24px;border-radius:3px;box-shadow:0 0 0 1px rgba(30,42,58,.18)}
 .pp-body{display:grid;grid-template-columns:92px 1fr;gap:12px;padding:6px 14px 10px}
 .pp-photo{width:92px;height:118px;border-radius:6px;overflow:hidden;background:#E8E2D8;display:grid;place-items:center;filter:grayscale(.85) contrast(1.05)}
 .pp-photo img{width:100%;height:100%;object-fit:cover}
