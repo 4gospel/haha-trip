@@ -2378,10 +2378,12 @@ function flightEveCard(t, t0) {
   const tm = ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)), fl = flights(t).find(b => b.date === tm);
   if (!fl) return '';
   const home = tm === t.end, now = thm();
-  if (home && now < '16:00') return '';
+  const bo = bpOpen(fl), out = bo && now >= bo.tm, have = tkList(fl).length > 0; // 탑승권이 나왔는지(24시간 전)
+  if (home && now < '16:00') return out && !have ? '<div class="sec"><div class="card flight-eve"><b>🎫 돌아가는 탑승권이 나왔어요</b><ul><li>제주항공 앱 → 나의 예약에서 탑승권을 열어 화면 캡처 → 지갑에 넣기</li><li>안 나왔으면 앱에서 「모바일 체크인」</li></ul><button class="btn" data-act="tab" data-v="pass">지갑 열기</button></div></div>' : '';
+  const bpTx = bo ? (have ? '🎫 탑승권 ' + ((t.members || []).length || 1) + '장이 지갑에 있는지 확인' : out ? '🎫 탑승권이 나왔어요 — 제주항공 앱 → 나의 예약에서 캡처 → 지갑에(안 나왔으면 모바일 체크인)' : '🎫 탑승권은 오늘 ' + bo.tm + '부터 나와요 → 캡처해서 지갑에') : '';
   const fi = flightInfo(fl) || {}, bp = (fl.qr || []).length || tkList(fl).length, nn = (t.members || []).length || 1, jp = t.country === 'JP', ab = abroad(t); // 사람 수·나라에 맞게(국내 여행에 여권·Visit Japan Web·엔화가 나오던 것, 2026-11-29)
-  const todo = home ? ['📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + (t.cur === 'JPY' ? '엔화' : '현지 돈(' + unit(t.cur) + ')') + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
-    : ['📱 온라인 체크인(열리면 보통 출발 하루 전) → 탑승권 ' + nn + '장 지갑에', ab ? '🛂 여권 ' + nn + '개' + (jp ? ' · Visit Japan Web QR 캡처' : '') : '🪪 신분증 ' + nn + '개(국내선은 신분증 필요)', '🔋 휴대폰·보조배터리 충전' + (ab ? ' · eSIM 켜는 법 확인' : ''), '🚗 주차 예약 문자 · 집 가스·창문', '⏰ 내일 새벽 출발 — 알람 맞추기'];
+  const todo = home ? [bpTx || '📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + (t.cur === 'JPY' ? '엔화' : '현지 돈(' + unit(t.cur) + ')') + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
+    : [bpTx || '📱 온라인 체크인(열리면 보통 출발 하루 전) → 탑승권 ' + nn + '장 지갑에', ab ? '🛂 여권 ' + nn + '개' + (jp ? ' · Visit Japan Web QR 캡처' : '') : '🪪 신분증 ' + nn + '개(국내선은 신분증 필요)', '🔋 휴대폰·보조배터리 충전' + (ab ? ' · eSIM 켜는 법 확인' : ''), '🚗 주차 예약 문자 · 집 가스·창문', '⏰ 내일 새벽 출발 — 알람 맞추기'];
   return '<div class="sec"><div class="card flight-eve"><b>✈️ 내일 비행기 ' + esc((fi.air || '') + ' ' + (fi.fn || '')) + ' · ' + esc(fl.time || '') + '</b>' + (bp ? '<span class="muted small">탑승권 ' + bp + '장이 지갑에 있어요 ✓</span>' : '') +
     '<ul>' + todo.filter(x => x && !/undefined/.test(x)).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button class="btn" data-act="tab" data-v="pass">지갑 열기</button></div></div>';
 }
@@ -4100,7 +4102,10 @@ function printPlan(t) {
   openSheet('<h2>🖨️ 종이 일정표</h2><div class="muted">「인쇄」를 누르면 종이로 뽑거나 <b>PDF로 저장</b>할 수 있어요. PDF를 가족 휴대폰·카카오톡 나에게 보내 두면, 한 대가 꺼져도 다른 휴대폰에서 볼 수 있어요.</div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn pri" id="pp_go">인쇄 · PDF</button></div>', el => { el.querySelector('#pp_go').onclick = () => { closeSheet(); setTimeout(() => window.print(), 300); }; });
 }
 /* ---------- 휴대폰 달력 알림(.ics) — 놓치면 안 되는 일정만, 인터넷·앱 없이도 휴대폰이 울림(2026-11-27) ---------- */
-function icsItems(t) { return live('items', t.id).filter(i => i.date && i.time && !i.skip && (isFixed(i) || /출발 \(|택시로|오픈런|체크아웃|체크인 ·|입차|🔖 예약/.test(i.title || ''))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
+/** 탑승권이 나오는 때 — 제주항공 국제선은 출발 24시간 전에 열림(자동 발급 신청도 같은 때, 공식 안내 2026-12-10 확인). 한국·일본은 시차가 없어 전날 같은 시각 */
+const bpOpen = b => /제주항공/.test((b.provider || '') + (b.title || '')) && b.date && b.time ? { d: ymd(new Date(new Date(b.date + 'T12:00:00').getTime() - 864e5)), tm: b.time } : null;
+const bpIcs = t => abroad(t) ? flights(t).map(b => { const o = bpOpen(b); return o && { id: 'bp-' + b.id, date: o.d, time: o.tm, bp: 1, title: '✈️ 탑승권 나왔어요 — ' + String(b.title || '').replace(/^.*?(7C\d+)\s*/, '$1 '), memo: '제주항공 앱 → 마이페이지 → 나의 예약에서 탑승권을 열어 4명 것을 화면 캡처 → 하하가족여행 앱 지갑 「표 넣기」. 자동으로 안 나왔으면 앱에서 모바일 체크인(출발 1시간 30분 전까지).', place: '' }; }).filter(Boolean) : [];
+function icsItems(t) { return bpIcs(t).concat(live('items', t.id).filter(i => i.date && i.time && !i.skip && (isFixed(i) || /출발 \(|택시로|오픈런|체크아웃|체크인 ·|입차|🔖 예약/.test(i.title || '')))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
 function icsDownload(t) {
   const L2 = icsItems(t); if (!L2.length) return toast('달력에 넣을 시간 정해진 일정이 없어요');
   const p2 = n => String(n).padStart(2, '0'), stamp = d => d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + 'T' + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + '00Z';
@@ -4108,7 +4113,7 @@ function icsDownload(t) {
   const fold = x => x.replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
   const ev = L2.map(i => {
     const st = new Date(i.date + 'T' + i.time + ':00' + tz), en = new Date(st.getTime() + 30 * 60000);
-    const pre = /출발 \(/.test(i.title) ? 180 : /정각/.test(i.title) ? 40 : 20; // 비행기 3시간 전 · 정각 입장 40분 전 · 그 밖 20분 전
+    const pre = i.bp ? 0 : /출발 \(/.test(i.title) ? 180 : /정각/.test(i.title) ? 40 : 20; // 비행기 3시간 전 · 정각 입장 40분 전 · 그 밖 20분 전
     return ['BEGIN:VEVENT', 'UID:' + i.id + '@haha-trip', 'DTSTAMP:' + stamp(new Date()), 'DTSTART:' + stamp(st), 'DTEND:' + stamp(en), 'SUMMARY:' + fold(String(i.title).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '')),
       'DESCRIPTION:' + fold(String(i.memo || '').slice(0, 300)), 'LOCATION:' + fold(i.place || ''),
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + fold(String(i.title).slice(0, 60)), 'TRIGGER:-PT' + pre + 'M', 'END:VALARM', 'END:VEVENT'].join('\r\n');
@@ -4117,7 +4122,7 @@ function icsDownload(t) {
   const blob = new Blob([txt], { type: 'text/calendar;charset=utf-8' }), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = (t.title || 'trip').replace(/[^\p{L}\p{N}]+/gu, '-') + '-알림.ics'; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-  openSheet('<h2>📅 달력 알림 ' + L2.length + '개</h2><div class="muted">받은 파일을 열면 휴대폰 달력에 들어가요. 아이폰은 「모두 추가」, 갤럭시는 「캘린더」로 열기 → 저장.</div><div class="card" style="margin-top:12px">' + L2.map(i => '<div class="late-fx"><b class="num">' + esc(md(i.date) + ' ' + i.time) + '</b> ' + esc(String(i.title).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').slice(0, 40)) + '</div>').join('') + '</div><div class="muted small" style="margin-top:8px">비행기는 3시간 전, 정각 입장은 40분 전, 그 밖은 20분 전에 울려요. 일정이 바뀌면 달력에서 지우고 다시 넣어요.</div><div class="sheet-acts"><button class="btn pri" data-act="sheet-close">확인</button></div>');
+  openSheet('<h2>📅 달력 알림 ' + L2.length + '개</h2><div class="muted">받은 파일을 열면 휴대폰 달력에 들어가요. 아이폰은 「모두 추가」, 갤럭시는 「캘린더」로 열기 → 저장.</div><div class="card" style="margin-top:12px">' + L2.map(i => '<div class="late-fx"><b class="num">' + esc(md(i.date) + ' ' + i.time) + '</b> ' + esc(String(i.title).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '').slice(0, 40)) + '</div>').join('') + '</div><div class="muted small" style="margin-top:8px">탑승권은 나오는 그 시각에, 비행기는 3시간 전, 정각 입장은 40분 전, 그 밖은 20분 전에 울려요. 일정이 바뀌면 달력에서 지우고 다시 넣어요.</div><div class="sheet-acts"><button class="btn pri" data-act="sheet-close">확인</button></div>');
 }
 /** 한 줄 적기 창 */
 function askText(title, val, cb) {
@@ -4520,6 +4525,9 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.0', d: '2026-12-10', title: '탑승권 나오는 때를 알려 드려요', items: [
+    ['plane', 'var(--sky)', '탑승권은 출발 하루 전에', '제주항공 탑승권은 출발 24시간 전에 나와요. 가는 편은 12월 28일 아침 8시 5분, 오는 편은 12월 31일 아침 10시 50분 — 그날 오늘 화면에 알려 드려요.'],
+    ['plan', 'var(--coral)', '휴대폰 달력에도', '설정 → 「휴대폰 달력에 알림 넣기」를 누르면 탑승권이 나오는 시각에 휴대폰이 울려요. 전에 넣으셨다면 지우고 한 번 더 넣어 주세요.']] },
   { v: '9.9', d: '2026-12-10', title: '인터넷이 없어도 모두 열려요', items: [
     ['folder', 'var(--mint)', '앱을 열면 저절로 저장', '일정·예약·사진·티켓·여행책·일본어 소리를 앱을 여는 순간 휴대폰에 담아 둬요. 오늘 화면에 「인터넷이 끊겨도 열려요 ✓」가 보이면 끝이에요.'],
     ['globe', 'var(--sky)', '지도도 인터넷 없이', '오사카·교토·공항 둘레 지도를 통째로 담아 둬요. 우리 동선과 핀이 인터넷 없이도 보여요(한 번 18MB쯤 받아요).'],
