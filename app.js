@@ -2458,7 +2458,7 @@ function tkOpen(list, start, mode, title) {
   const el = document.createElement('div'); el.id = 'tkview'; el.className = 'tkv'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', title);
   el.innerHTML = '<div class="tkv-top"><button class="tkv-x" data-tk="close" aria-label="닫기">' + ic('back') + '</button><div class="tkv-ttl"><b>' + esc(title) + '</b><small>' + (mode === 'gate' ? '한 사람씩 자기 코드를 찍어요' : '옆으로 밀면 다음 티켓') + '</small></div><button class="tkv-o" data-tk="orig">원본</button></div>' +
     '<div class="tkv-who"></div><div class="tkv-stage"></div><div class="tkv-dots"></div>' +
-    '<div class="tkv-tip">☀️ 휴대폰 밝기를 가장 밝게 올려 주세요 · 화면은 꺼지지 않아요</div>' +
+    '<div class="tkv-tip">☀️ 밝기를 가장 밝게 · 화면은 안 꺼져요</div>' +
     '<div class="tkv-bot"><button class="btn" data-tk="prev">‹ 이전</button><button class="btn pri" data-tk="next">' + (mode === 'gate' ? '다음 사람' : '다음 티켓') + ' ›</button></div>';
   document.body.appendChild(el); document.body.classList.add('tk-on'); document.body.style.overflow = 'hidden';
   if (!POP_SKIP) { history.pushState({ tk: 1 }, ''); TKV.h = true; }

@@ -2213,3 +2213,5 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 /* 티켓 화면 — 쓰는 곳은 두 줄까지, 넓은 화면의 단추는 티켓 폭만큼 */
 .tp-lb small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
 @media (min-width:700px){.tkv-bot{max-width:560px;width:100%;margin-inline:auto}}
+/* 좁은 휴대폰 — QR이 첫 화면에 다 보이게 */
+@media (max-width:420px){.tp-route b{font-size:24px;white-space:nowrap}.tp-route{margin:8px 0 2px}.tpass .tp-fields{margin-top:6px;gap:5px 10px}}
