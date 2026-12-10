@@ -765,7 +765,7 @@ function fixOrphans(root) {
   });
 }
 /* 스크롤하면 스르륵 접히고, 멈춰서 읽으면 스르륵 펼쳐짐(팀장님 2026-11-27) — 누른 카드·지금/90분 안 일정은 늘 펼친 채 */
-const TL_FOLD_H = 22; // 접혔을 때 보이는 메모 한 줄 높이
+const TL_FOLD_H = 26; // 접혔을 때 보이는 메모 한 줄 높이
 function tlUnfold(c) {
   const x = c.querySelector('.tl-x'); c.classList.remove('fold');
   if (!x) return;
@@ -1822,10 +1822,10 @@ function planTab(t) {
   }
   if (list.length) h += sunChip(t, sel);
   const nn = (t.members || []).length || 1, daySum = items.filter(i => i.date === sel).reduce((q, i) => q + itemCost(i), 0);
-  h += dayMapHtml(t, sel);
+  h += '<div class="dv-side">' + dayMapHtml(t, sel);
   if (daySum) h += '<div class="daycost num"><span>' + ic('wallet') + '이날 예상</span><b>' + nn + '명 ' + comma(daySum * nn) + unit(t.cur) + '</b>' + (t.cur !== 'KRW' ? '<em>≈ ' + manWon(toWon(t, daySum * nn)) + '</em>' : '') + '<small>1인 ' + comma(daySum) + unit(t.cur) + '</small></div>';
-  h += list.length || past ? past + tlList(t, list) + '<div class="muted num" style="text-align:right;margin-top:10px">이날 예상 ' + nn + '명 ' + comma(daySum * nn) + unit(t.cur) + (t.cur !== 'KRW' ? ' (≈ ' + manWon(toWon(t, daySum * nn)) + ')' : '') + ' · 1인 ' + comma(daySum) + unit(t.cur) + '</div>'
-    : '<div class="card empty"><div class="art">🗺️</div><b>이날 일정이 비어 있어요</b>「가고 싶은 곳」에서 골라 넣거나 ＋로 더해요.</div>';
+  h += '</div><div class="dv-main">' + (list.length || past ? past + tlList(t, list) + '<div class="muted num" style="text-align:right;margin-top:10px">이날 예상 ' + nn + '명 ' + comma(daySum * nn) + unit(t.cur) + (t.cur !== 'KRW' ? ' (≈ ' + manWon(toWon(t, daySum * nn)) + ')' : '') + ' · 1인 ' + comma(daySum) + unit(t.cur) + '</div>'
+    : '<div class="card empty"><div class="art">🗺️</div><b>이날 일정이 비어 있어요</b>「가고 싶은 곳」에서 골라 넣거나 ＋로 더해요.</div>') + '</div>';
   if (days.length > 1) h += '<div class="dayswipe-tip muted small">' + (k0 > 0 ? '‹ ' + esc(md(days[k0 - 1])) : '') + '<span>옆으로 밀면 다른 날</span>' + (k0 < days.length - 1 ? esc(md(days[k0 + 1])) + ' ›' : '') + '</div>';
   return head + '<div class="dayview' + anim + '" data-day="' + sel + '">' + h + '</div>';
 }
@@ -2253,7 +2253,7 @@ function tkPassHtml(e, codeHtml, mini) {
     : '<div class="tp-name"><b>' + esc(f.place && tp !== 'food' ? f.place : (b.place || '').replace(/\s*\(.*$/, '').length > 1 && (b.place || '').replace(/\s*\(.*$/, '').length < 28 ? b.place.replace(/\s*\(.*$/, '') : String(b.title || '').replace(/\s*\(\d+명\)\s*$/, '')) + '</b></div>';
   const art = TK_ART.includes(tp) ? ';--art:url(img/tk-' + tp + '.webp)' : '';
   return '<div class="tpass t-' + tp + (art ? ' art' : '') + (mini ? ' mini' : '') + '" style="--wc:' + col + art + '">' +
-    '<div class="tp-top"><div class="tp-row1"><span class="tp-ic">' + tkIcon(b, e.lb, tp) + '</span><span class="tp-lb"><b>' + esc(e.lb) + '</b><small>' + esc(b.provider || T.n) + '</small></span><span class="tp-date"><b class="num">' + esc(b.date ? md(b.date) : '') + '</b><small class="num">' + esc(f.slot || f.board || tkWhen(D.trips[b.trip] || { id: b.trip }, b, e.lb) || '') + '</small></span></div>' +
+    '<div class="tp-top"><div class="tp-row1"><span class="tp-ic">' + tkIcon(b, e.lb, tp) + '</span><span class="tp-lb"><b>' + esc(e.lb) + '</b><small>' + esc(tkWhere(D.trips[b.trip] || { id: b.trip }, b, e.lb, e.q) || b.provider || T.n) + '</small></span><span class="tp-date"><b class="num">' + esc(b.date ? md(b.date) : '') + '</b><small class="num">' + esc(f.slot || f.board || tkWhen(D.trips[b.trip] || { id: b.trip }, b, e.lb) || '') + '</small></span></div>' +
     head + '<div class="tp-fields"><div><small>이름</small><b>' + esc(tkFam(q) ? '가족 모두' + (q.f && q.f.pax ? ' · ' + q.f.pax : '') : q.who || '') + (fam_.role ? ' <i>' + esc(fam_.role) + '</i>' : '') + '</b></div>' + rows.map(([k, n]) => '<div><small>' + esc(n) + '</small><b>' + esc(f[k]) + '</b></div>').join('') + '</div></div>' +
     (f.warn ? '<div class="tp-warn">⚠️ ' + esc(f.warn) + '</div>' : '') +
     '<div class="tp-tear"></div><div class="tp-bot">' + (codeHtml || '') + (q.code ? '<div class="tp-code num">' + esc(q.code) + '</div>' : '') + '</div></div>';
@@ -2330,6 +2330,14 @@ const tkDay = () => ymd(new Date(Date.now() - 4 * 3600e3)); // 티켓의 「오�
 const tkPast = e => (e.b.date || '9') < tkDay();
 /** 그날 쓰는 표의 시각 — 이 표와 이어진 일정(i.tk)의 시간, 없으면 예약 시간 */
 function tkWhen(t, b, lb) { const it = live('items', t.id).find(i => i.tk && i.tk.b === b.id && i.tk.label === lb); return (it && it.time) || b.time || ''; }
+/** 이 티켓을 쓰는 곳(팀장님 2026-12-10 「티켓 제목에 어디에서 사용하는 건지도」) — 예약 칸 tkAt {표 이름: 곳} 먼저, 없으면 비행기 길·티켓에 적힌 곳·이어진 일정의 장소 */
+function tkWhere(t, b, lb, q) {
+  if (b.tkAt && b.tkAt[lb]) return b.tkAt[lb];
+  const f = (q && q.f) || {}, fi = b.kind === '항공' ? flightInfo(b) : null;
+  if (fi && fi.fromN && fi.toN) return fi.fromN + ' → ' + fi.toN + (fi.fn ? ' · ' + fi.fn : '');
+  const it = live('items', t.id).find(i => i.tk && i.tk.b === b.id && i.tk.label === lb);
+  return String(f.place || f.area || f.pier || b.place || (it && it.place) || '').replace(/\s*[(·].*$/, '').trim();
+}
 function tkStatus(have, n) {
   return have === n ? '<span class="tk-ok">✓ 이 휴대폰에 저장 — 인터넷 없이도 열려요</span>' : '<span class="tk-no">이 휴대폰에 ' + have + '/' + n + '장 — 인터넷이 되면 저절로 받아요</span>';
 }
@@ -2350,7 +2358,7 @@ function tkWallet(t, page) {
     // 애플 지갑 모양(팀장님 2026-11-28) — 단색 카드·흰 글씨 · 머리 줄(이름·날짜)만 겹쳐 보이고, 맨 앞 카드는 칸·그림 띠·QR 상자까지
     const fld = (k2, v2) => '<span><small>' + k2 + '</small><b>' + v2 + '</b></span>';
     return '<button class="wl-card aw' + (e.miss ? ' miss' : '') + (art ? ' art' : '') + (k === n - 1 ? ' last' : '') + '" style="--wc:' + col + art + '" ' + (e.miss ? 'data-act="tk-add" data-v="' + esc(e.b.id) + '"' : 'data-act="tk-me" data-v="' + esc(who) + '" data-file="' + esc(e.q.file) + '"') + '>' +
-      '<div class="aw-h"><span class="aw-ic">' + tkIcon(e.b, e.lb) + '</span><b class="aw-lb">' + esc(e.lb) + '</b>' + (e.b.date === t0 ? '<em class="aw-today">오늘</em>' : '') + '<span class="aw-d"><small>날짜</small><b class="num">' + esc(e.b.date ? md(e.b.date) : '') + '</b></span></div>' +
+      '<div class="aw-h"><span class="aw-ic">' + tkIcon(e.b, e.lb) + '</span><span class="aw-lb"><b>' + esc(e.lb) + '</b>' + (w2 => w2 ? '<small>' + esc(w2) + '</small>' : '')(tkWhere(t, e.b, e.lb, e.q)) + '</span>' + (e.b.date === t0 ? '<em class="aw-today">오늘</em>' : '') + '<span class="aw-d"><small>날짜</small><b class="num">' + esc(e.b.date ? md(e.b.date) : '') + '</b></span></div>' +
       (art ? '<div class="aw-strip"></div>' : '') +
       '<div class="aw-pf"><small>' + esc(e.b.provider || e.b.kind || '') + '</small><b>' + esc(e.b.title) + '</b></div>' +
       '<div class="aw-fs">' + fld('이름', esc(e.q && tkFam(e.q) ? '가족 모두 · 한 장' : tkNm(who))) + fld('시간', '<span class="num">' + esc(when || '—') + '</span>') + (e.miss ? fld('상태', e.b.tkWait ? '발급 전' : '아직 없음') : e.q.code ? fld('번호', '<span class="num">' + esc(e.q.code) + '</span>') : fld('상태', has ? '저장됨' : '받는 중')) + '</div>' +
@@ -2424,7 +2432,7 @@ function tkTodayCard(t) {
   let h = '<div class="sec tk-today">';
   if (cur) {
     const have = cur.l.filter(tkReady).length;
-    h += '<div class="tk-hero" style="--wc:' + tkColor(cur.b, cur.lb) + '"><div class="tk-h"><span class="wl-ic">' + tkIcon(cur.b, cur.lb) + '</span><span><small>지금 쓸 티켓' + (cur.when ? ' · ' + esc(cur.when) : '') + '</small><b>' + esc(cur.lb) + '</b><span>' + esc(cur.b.title) + '</span></span></div>' +
+    h += '<div class="tk-hero" style="--wc:' + tkColor(cur.b, cur.lb) + '"><div class="tk-h"><span class="wl-ic">' + tkIcon(cur.b, cur.lb) + '</span><span><small>지금 쓸 티켓' + (cur.when ? ' · ' + esc(cur.when) : '') + '</small><b>' + esc(cur.lb) + '</b><span>' + (w2 => w2 ? '📍 ' + esc(w2) : esc(cur.b.title))(tkWhere(t, cur.b, cur.lb, cur.q)) + '</span></span></div>' +
       (cur.l.every(tkFam) ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 한 장 보여주기</button>' : tkAll() ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 차례로 (' + cur.l.length + '명)</button>' : '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">내 티켓 보여주기</button>') +
       (!tkAll() || cur.l.every(tkFam) ? '' : '<div class="tk-people">' + cur.l.map(q => '<button data-act="tk-me" data-v="' + esc(q.who) + '" data-file="' + esc(q.file) + '">' + av(q.who, 36) + '<span>' + esc(tkNm(q.who)) + '</span></button>').join('') + '</div>') + '<div class="tk-st">' + tkStatus(have, cur.l.length) + '</div></div>';
   }
@@ -2597,17 +2605,17 @@ function tkPick(t) {
 function walletPage(t) {
   const w = bookingWarnings(t), mode = UI.walletSort || LS.get('walletSort', 'date');
   const bk = live('bookings', t.id).sort((a, b) => ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || '')));
-  const card = b => passCard(t, b, w[b.id]) + tkStrip(t, b) + (w[b.id] ? '<div class="warnline" style="margin:-4px 4px 4px">⚠️ ' + esc(w[b.id]) + '</div>' : '');
-  const grp = (name, list, cls) => '<div class="wgroup' + (cls ? ' ' + cls : '') + '"><div class="wgroup-h"><b>' + esc(name) + '</b><span class="muted num">' + list.length + '</span></div><div class="stack">' + list.map(card).join('') + '</div></div>';
+  const card = b => '<div class="bk-cell">' + passCard(t, b, w[b.id]) + tkStrip(t, b) + (w[b.id] ? '<div class="warnline" style="margin:-4px 4px 4px">⚠️ ' + esc(w[b.id]) + '</div>' : '') + '</div>';
+  const grp = (name, list, cls) => '<div class="wgroup' + (cls ? ' ' + cls : '') + '" style="--n:' + list.length + '"><div class="wgroup-h"><b>' + esc(name) + '</b><span class="muted num">' + list.length + '</span></div><div class="stack">' + list.map(card).join('') + '</div></div>';
   let h = '<button class="wl-link" data-act="tab" data-v="pass">' + ib('wallet', 'var(--c-관광)', 1) + '<span><b>지갑에서 티켓 보기</b><span>QR·바코드 티켓은 사람마다 지갑에 모여 있어요</span></span><em class="wl-go">›</em></button>' + '<div class="flex" style="gap:8px;margin:4px 0 12px"><button class="btn pri big" style="flex:1" data-act="photo" data-v="booking">' + ic('camera') + '예약 화면 찍기</button><button class="btn big" style="flex:1" data-act="booking-new">' + ic('pen') + '직접 적기</button></div>';
   if (!bk.length) return h + '<div class="card empty">예약이 아직 없어요</div>';
   h += '<div class="wrest-h" style="margin-top:4px"><b>예약</b></div>';
   // 항공·숙소·보험은 늘 맨 위에 고정
   const PIN = ['항공', '숙소', '보험'];
-  PIN.forEach(k => { const l = bk.filter(b => b.kind === k); if (l.length) h += grp(k, l, 'pinned'); });
+  h += '<div class="wgroups">'; PIN.forEach(k => { const l = bk.filter(b => b.kind === k); if (l.length) h += grp(k, l, 'pinned'); }); h += '</div>';
   const rest = bk.filter(b => !PIN.includes(b.kind));
   if (!rest.length) return h;
-  h += '<div class="wrest-h"><b>티켓·교통·주차 등</b><div class="seg mini wsort"><button class="' + (mode === 'date' ? 'on' : '') + '" data-act="wallet-sort" data-v="date">시간순</button><button class="' + (mode === 'kind' ? 'on' : '') + '" data-act="wallet-sort" data-v="kind">종류별</button></div></div>';
+  h += '<div class="wrest-h"><b>티켓·교통·주차 등</b><div class="seg mini wsort"><button class="' + (mode === 'date' ? 'on' : '') + '" data-act="wallet-sort" data-v="date">시간순</button><button class="' + (mode === 'kind' ? 'on' : '') + '" data-act="wallet-sort" data-v="kind">종류별</button></div></div><div class="wgroups">';
   if (mode === 'kind') {
     const ORDER = ['티켓', '교통', '주차', '서류', '기타'];
     [...new Set(rest.map(b => b.kind || '기타'))].sort((a, b) => (ORDER.indexOf(a) + 99 * (ORDER.indexOf(a) < 0)) - (ORDER.indexOf(b) + 99 * (ORDER.indexOf(b) < 0)))
@@ -2615,7 +2623,7 @@ function walletPage(t) {
   } else {
     [...new Set(rest.map(b => b.date || ''))].forEach(d => { h += grp(d ? md(d) + (d === today() ? ' · 오늘' : '') : '날짜 없음', rest.filter(b => (b.date || '') === d)); });
   }
-  return h;
+  return h + '</div>';
 }
 /* PC: 할 일 · 함께 챙길 짐 · 가방들을 칸으로 나란히 (한눈에) */
 function prepBoard(t, tabs, inTab) {
@@ -4104,8 +4112,7 @@ function printPlan(t) {
 /* ---------- 휴대폰 달력 알림(.ics) — 놓치면 안 되는 일정만, 인터넷·앱 없이도 휴대폰이 울림(2026-11-27) ---------- */
 /** 탑승권이 나오는 때 — 제주항공 국제선은 출발 24시간 전에 열림(자동 발급 신청도 같은 때, 공식 안내 2026-12-10 확인). 한국·일본은 시차가 없어 전날 같은 시각 */
 const bpOpen = b => /제주항공/.test((b.provider || '') + (b.title || '')) && b.date && b.time ? { d: ymd(new Date(new Date(b.date + 'T12:00:00').getTime() - 864e5)), tm: b.time } : null;
-const bpIcs = t => abroad(t) ? flights(t).map(b => { const o = bpOpen(b); return o && { id: 'bp-' + b.id, date: o.d, time: o.tm, bp: 1, title: '✈️ 탑승권 나왔어요 — ' + String(b.title || '').replace(/^.*?(7C\d+)\s*/, '$1 '), memo: '제주항공 앱 → 마이페이지 → 나의 예약에서 탑승권을 열어 4명 것을 화면 캡처 → 하하가족여행 앱 지갑 「표 넣기」. 자동으로 안 나왔으면 앱에서 모바일 체크인(출발 1시간 30분 전까지).', place: '' }; }).filter(Boolean) : [];
-function icsItems(t) { return bpIcs(t).concat(live('items', t.id).filter(i => i.date && i.time && !i.skip && (isFixed(i) || /출발 \(|택시로|오픈런|체크아웃|체크인 ·|입차|🔖 예약/.test(i.title || '')))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
+function icsItems(t) { return (live('items', t.id).filter(i => i.date && i.time && !i.skip && (isFixed(i) || /출발 \(|택시로|오픈런|체크아웃|체크인 ·|입차|🔖 예약/.test(i.title || '')))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)); }
 function icsDownload(t) {
   const L2 = icsItems(t); if (!L2.length) return toast('달력에 넣을 시간 정해진 일정이 없어요');
   const p2 = n => String(n).padStart(2, '0'), stamp = d => d.getUTCFullYear() + p2(d.getUTCMonth() + 1) + p2(d.getUTCDate()) + 'T' + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + '00Z';
@@ -4525,9 +4532,11 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.1', d: '2026-12-10', title: 'PC·펼친 폴드 화면을 새로 짰어요', items: [
+    ['route', 'var(--sky)', '큰 화면에서 시원하게', '예약 모두·지갑·일정·준비물·경비까지 큰 화면에 맞게 다시 놓았어요. 일정은 왼쪽에 하루 일정, 오른쪽에 지도가 나란히 보여요.'],
+    ['ticket', 'var(--coral)', '티켓에 쓰는 곳이 보여요', '탑승권은 「인천 → 간사이」, 승선권은 「도톤보리 선착장」처럼 티켓 이름 아래에 어디서 쓰는지 적어 두었어요.']] },
   { v: '10.0', d: '2026-12-10', title: '탑승권 나오는 때를 알려 드려요', items: [
-    ['plane', 'var(--sky)', '탑승권은 출발 하루 전에', '제주항공 탑승권은 출발 24시간 전에 나와요. 가는 편은 12월 28일 아침 8시 5분, 오는 편은 12월 31일 아침 10시 50분 — 그날 오늘 화면에 알려 드려요.'],
-    ['plan', 'var(--coral)', '휴대폰 달력에도', '설정 → 「휴대폰 달력에 알림 넣기」를 누르면 탑승권이 나오는 시각에 휴대폰이 울려요. 전에 넣으셨다면 지우고 한 번 더 넣어 주세요.']] },
+    ['plane', 'var(--sky)', '탑승권은 출발 하루 전에', '제주항공 탑승권은 출발 24시간 전에 나와요. 가는 편은 12월 28일 아침 8시 5분, 오는 편은 12월 31일 아침 10시 50분 — 그날 오늘 화면에 알려 드려요.']] },
   { v: '9.9', d: '2026-12-10', title: '인터넷이 없어도 모두 열려요', items: [
     ['folder', 'var(--mint)', '앱을 열면 저절로 저장', '일정·예약·사진·티켓·여행책·일본어 소리를 앱을 여는 순간 휴대폰에 담아 둬요. 오늘 화면에 「인터넷이 끊겨도 열려요 ✓」가 보이면 끝이에요.'],
     ['globe', 'var(--sky)', '지도도 인터넷 없이', '오사카·교토·공항 둘레 지도를 통째로 담아 둬요. 우리 동선과 핀이 인터넷 없이도 보여요(한 번 18MB쯤 받아요).'],
@@ -4890,4 +4899,5 @@ async function freshCheck() {
 }
 freshCheck();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshCheck(); });
+setInterval(() => { if (document.visibilityState === 'visible') freshCheck(); }, 10 * 60000); // PC처럼 창을 켜 둔 채 쓰는 화면도 새 판을 받게(2026-12-10)
 })();

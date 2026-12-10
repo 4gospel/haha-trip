@@ -931,8 +931,8 @@ body.map-open .nav,body.map-open .fab{display:none}
   .row.vrow:hover,.pb-t:hover{background:var(--fill)}
   button,a{cursor:pointer}
 }
-/* PC: 오늘·수첩·경비·추억·정보는 카드를 빈틈없이 채우는 여러 단 */
-@media (min-width:1100px){
+/* PC: 오늘·수첩·경비·추억·정보는 카드를 빈틈없이 채우는 여러 단(2026-12-10부터 펼친 폴드·태블릿도) */
+@media (min-width:700px){
   .flow-today,.flow-book,.flow-money,.flow-memory,.flow-info,.flow-weather{display:block;column-width:340px;column-gap:24px}
   .flow-today>*,.flow-book>*,.flow-money>*,.flow-memory>*,.flow-info>*,.flow-weather>*{break-inside:avoid}
   :is(.flow-today,.flow-book,.flow-money,.flow-memory,.flow-info,.flow-weather)>:is(.greet,.hero,.seg,.days,.chips,.between,.book-cover,.diary-head,.wx-now,.grid2,.flex,.sec-h,.tl,.muted,.sched-wrap,.diary-who,.photos,.memo-sec,.tmap-sec,.scan-add,.card.flex),
@@ -1324,7 +1324,7 @@ body.tk-on{overflow:hidden}
 .wl-card.art .wl-b{background:linear-gradient(transparent,rgba(255,255,255,.7) 40%)}
 
 .wl-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--c-관광) 10%,var(--card));box-shadow:var(--sh);margin:4px 0 12px}
-.wl-link > span{display:flex;flex-direction:column;flex:1;min-width:0}.wl-link > span > span{font-size:13px;color:var(--sub)}.wl-link > svg{width:18px;height:18px;color:var(--sub)}
+.wl-link > span:not(.ib){display:flex;flex-direction:column;flex:1;min-width:0}.wl-link > span > span{font-size:13px;color:var(--sub)}.wl-link > svg{width:18px;height:18px;color:var(--sub)}
 .wl-acts{gap:8px;margin-top:14px}.wl-acts .btn{flex:1}
 .wl-go{font-style:normal;font-size:24px;color:var(--sub)}
 .hide{display:none!important}
@@ -1565,7 +1565,7 @@ p,.muted,.m,small,li{text-wrap:pretty}
 .tmap-wrap{isolation:isolate} /* 지도 단추·레이어가 창(시트) 위로 뜨지 않게 */
 /* 일정 카드 접기 — 높이를 스르륵(2026-11-27) */
 .tl-x{overflow:hidden;transition:max-height .45s cubic-bezier(.25,.8,.25,1)}
-.tl-card.fold .tl-x,.sfc.fold .tl-x{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.tl-card.fold .tl-x,.sfc.fold .tl-x{-webkit-mask-image:linear-gradient(#000 88%,transparent);mask-image:linear-gradient(#000 88%,transparent)}
 .tl-card .tl-tip{transition:opacity .35s ease .08s}
 .tl-card.fold .tl-tip{opacity:0}
 .tl-hint{font-size:13px;font-weight:700;color:var(--coral-ink,#C2410C);margin-top:4px;max-height:0;opacity:0;overflow:hidden;transition:max-height .3s ease,opacity .3s ease}
@@ -1752,6 +1752,7 @@ html.big .sheet-acts .btn{min-height:52px;font-size:17px}
 
 /* 체크 단추 = 어디서나 동그라미(2026-11-27) — 누르는 자리는 44px 그대로, 보이는 원은 26px */
 .chk,.tl-card.sun .chk,.tl-card.b-night .chk{width:44px;height:44px;border:0;border-radius:50%;background:none;position:relative;isolation:isolate;color:#fff}
+.chk.sm::before{inset:3px!important}.chk.sm svg{width:13px!important;height:13px!important}
 .chk::before{content:"";position:absolute;inset:9px;border-radius:50%;border:2px solid #C9D0D8;background:#fff;z-index:-1;transition:border-color .15s,background .15s}
 .chk:hover::before{border-color:var(--mint)}
 .chk.on{background:none;border:0}
@@ -2112,3 +2113,103 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 .flow.flow-find{display:block;max-width:760px}
 .of-line{display:block;width:100%;margin:8px 0 0;padding:8px 12px;border:0;border-radius:12px;background:transparent;color:var(--soft);font:inherit;font-size:13px;font-weight:600;text-align:center;min-height:36px}
 #ivmap{position:relative;z-index:0}#ivmap .tmap-wait{height:100%}
+
+/* 티켓 제목 아래 쓰는 곳(2026-12-10) */
+.aw-lb{display:flex;flex-direction:column;line-height:1.2;white-space:normal}
+.aw-lb b{font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aw-lb small{font-size:13px;font-weight:600;letter-spacing:-.01em;opacity:.88;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 예약 하나 = 칸 하나 */
+.bk-cell{display:grid;gap:10px;min-width:0;align-content:start}.bk-cell .tk-strip{margin:0}.bk-cell .warnline{margin:0 4px!important}
+
+/* ====== PC 화면 다시 짜기 (2026-12-10 팀장님 「피씨 디자인 눈으로 보면서 수정」) ======
+   넓은 화면에서 모든 화면을 세 칸 격자에 넣어 카드가 세로로 찌그러지거나 왼쪽 한 칸에만 몰리던 것 → 화면마다 알맞은 배치로 */
+@media (min-width:1100px){
+  .wrap:has(.snav){padding:0 36px 64px}
+  .wrap:has(.snav) .topbar{max-width:none;margin:0 -36px 8px;padding-left:max(36px,calc((100% - 1480px)/2));padding-right:max(36px,calc((100% - 1480px)/2))}
+  .wrap:has(.snav) .flow{max-width:1480px;margin-inline:auto}
+}
+/* 아래는 펼친 폴드(700px~)부터 PC까지 같이 */
+@media (min-width:700px){
+  .flow-wallet,.flow-pass,.flow-plan,.flow-talk,.flow-car,.flow-passport,.flow-find{display:block}
+  .flow>.tabhead{column-span:all;margin-bottom:16px}
+  .flow>.wseg,.flow>.seg{max-width:640px}
+  .flow-today>.of-line{column-span:all;text-align:left;padding-left:2px}
+  /* 예약 모두 */
+  .flow-wallet{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:0 20px;align-items:stretch}
+  .flow-wallet>*{grid-column:1/-1}
+  .flow-wallet>.wl-link{grid-column:1;margin:4px 0 12px}
+  .flow-wallet>.flex{grid-column:2}
+  .flow-wallet>.card.empty{grid-column:1/-1}
+  .wgroups{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:flex-start}
+  .wgroups .wgroup{flex:var(--n) 1 calc(var(--n)*330px);max-width:min(100%,calc(var(--n)*480px));min-width:min(330px,100%);margin:0 0 18px}
+  .wgroups .wgroup .stack{grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:16px;align-items:start}
+  /* 지갑 — 티켓을 겹치지 않고 한눈에 */
+  .flow-pass .wl-stack{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:20px;padding:6px 0 10px}
+  .flow-pass .wl-stack .wl-card.aw,.flow-pass .wl-stack .wl-card.aw+.wl-card.aw{margin-top:0;height:352px;box-shadow:inset 0 1px 0 rgba(255,255,255,.26),0 10px 24px rgba(0,0,0,.16)}
+  .flow-pass .wl-stack .wl-card.aw:not(.last){-webkit-mask:none;mask:none}
+  .flow-pass .wl-stack .wl-card.aw:not(.last) .aw-strip{visibility:visible}
+  .flow-pass .wl-stack .wl-card.aw .aw-h,.flow-pass .wl-stack .wl-card.aw:not(.last) .aw-h{height:66px;margin:0;border-bottom:1.5px dashed rgba(255,255,255,.32)}
+  .flow-pass .wl-stack .wl-card.aw:not(.last) .aw-h::after,.flow-pass .wl-stack .wl-card.aw:not(.last) .aw-h::before{display:none}
+  .flow-pass .wl-stack .aw-qr{margin-top:auto;margin-bottom:14px;padding:5px 14px 5px 6px}
+  .flow-pass .wl-stack .wl-card.aw:hover,.flow-pass .wl-stack .wl-card.aw:focus-visible{transform:translateY(-4px)}
+  .flow-pass .wl-stack .aw-pf b,.flow-pass .wl-stack .wl-card.aw:not(.art) .aw-pf b{font-size:17px;-webkit-line-clamp:2}
+  .flow-pass .wl-who{flex-wrap:wrap;overflow:visible}
+  .flow-pass .wl-gate,.flow-pass .wl-acts{max-width:640px}
+  .flow-pass .wl-gate{display:flex;margin:4px 0 0}
+  /* 일정 하루씩 — 왼쪽 일정, 오른쪽 지도(내려도 따라옴) */
+  .flow-plan .dayview{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(min(400px,46%),1fr);column-gap:clamp(18px,2vw,28px);align-items:start}
+  .flow-plan .dayview>*{grid-column:1/-1}
+  .flow-plan .dayview>.dv-main{grid-column:1;grid-row:20}
+  .flow-plan .dayview>.dv-side{grid-column:2;grid-row:20;position:sticky;top:78px;max-height:calc(100vh - 90px);overflow-y:auto;padding:0 2px 8px;scrollbar-width:thin}
+  .flow-plan .dayview>.dayswipe-tip{grid-row:21}
+  .flow-plan .dv-side .sec{margin-top:0}
+  .flow-plan .dv-side .tmap,.flow-plan .dv-side .tmap.mid,.flow-plan .dv-side .tmap.dense{height:min(440px,46vh)}
+  .flow-plan .days.fit{max-width:none}
+  /* 번역기·찾기 — 읽기 좋은 폭 */
+  .flow-talk,.flow-find{padding-right:max(0px,calc(100% - 960px))}
+  .flow-talk .tr-top{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);align-items:stretch}
+  .flow-talk .tr-in textarea{min-height:150px}
+  /* 내 차 */
+  .flow-car{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px;align-items:start}
+  .flow-car>*{grid-column:1}.flow-car>.sec:has(.pass){grid-column:2;grid-row:1/span 3;margin-top:0}
+  /* 여권 — 두 장씩 */
+  .flow-passport{padding-right:max(0px,calc(100% - 1180px))}
+  .flow-passport>.stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+  /* 오늘 — 티켓은 옆으로 밀지 않고 아래로, 첫날 일정은 한 단 안에 */
+  .flow-today .wallet{flex-wrap:wrap;overflow:visible;gap:12px}
+  .flow-today .wallet .pass{width:100%}
+  .flow-today .wallet .pass:nth-child(n+4){display:none}
+  .flow-today,.flow-book,.flow-money,.flow-memory,.flow-weather{column-width:min(400px,calc(50vw - 40px))}
+  .flow-info{column-width:min(520px,calc(50vw - 40px))}
+  .flow-book>.rb-card{column-span:all}.dv-main .tl{grid-template-columns:minmax(0,1fr)!important}.flow.flow-info>.stack{align-items:start}
+  .flow.flow-today>.sec:has(.tl){column-span:none;break-inside:avoid}
+  .flow-today .tl-card,.flow-today .tl-arrow{break-inside:avoid}
+  /* 추억·날씨 */
+  .flow-memory>.card.empty,.flow-weather>.card,.flow-weather>.days{column-span:all}
+  .flow-weather>.days{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,220px));overflow:visible;margin-bottom:12px}
+  /* 수첩 — 옷차림을 두 줄로 접어 단이 끊기지 않게 */
+  .flow.flow-book>.sec:has(.outfits){column-span:none}
+  .flow-book .outfits{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1500px){
+  .prep-board{grid-template-columns:minmax(0,2fr) repeat(auto-fit,minmax(190px,1fr))}
+  .pb-col:first-child .pb-list{column-count:2;column-gap:18px}
+  .pb-col:first-child .pb-cat{break-after:avoid}.pb-col:first-child .pb-row{break-inside:avoid}
+}
+@media (min-width:1100px){.flow.flow-info>.stack{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:1100px) and (max-width:1499px){
+  .prep-board{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+  .pb-col:first-child{grid-column:1/-1}.pb-col:first-child .pb-list{column-count:3;column-gap:22px}
+  .pb-col:first-child .pb-cat{break-after:avoid}.pb-col:first-child .pb-row{break-inside:avoid}
+}
+@media (min-width:700px) and (max-width:1099px){
+  .flow-plan .dayview>.dv-side{top:70px;max-height:calc(100vh - 190px)}
+  .flow-pass .wl-stack{gap:14px}
+  .flow.flow-info>.stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* 환급 안내 — 글 속 굵은 낱말이 한 줄씩 떨어지던 것 */
+.tf-step li b{display:inline;font-size:inherit;margin:0}
+/* 티켓 화면 — 쓰는 곳은 두 줄까지, 넓은 화면의 단추는 티켓 폭만큼 */
+.tp-lb small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.3}
+@media (min-width:700px){.tkv-bot{max-width:560px;width:100%;margin-inline:auto}}
