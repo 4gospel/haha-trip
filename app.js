@@ -159,7 +159,7 @@ const faceOf = n => { const r = (fam(n) || {}).role || ''; return /아빠|아버
 const av = (n, sz) => { const f = faceOf(n); return '<span class="av' + (f ? ' face' : '') + '" style="background:' + AVC[famIdx(n) % AVC.length] + (sz ? ';width:' + sz + 'px;height:' + sz + 'px' : '') + '">' + (f ? '<img src="img/face-' + f + '.webp" alt="' + esc(n) + '">' : esc(String(n || '?').slice(-2))) + '</span>'; };
 
 const ICON = {
-  back: '<path d="M15 18l-6-6 6-6"/>', down: '<path d="M6 9l6 6 6-6"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  find: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>', back: '<path d="M15 18l-6-6 6-6"/>', down: '<path d="M6 9l6 6 6-6"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   today: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/>',
@@ -707,6 +707,7 @@ function storyCard(t) {
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
   if (p[0] === 'trip' && p[1]) return { view: 'trip', trip: decodeURIComponent(p[1]), tab: p[2] || 'today' };
+  if (p[0] === 'find') return { view: 'find' };
   return { view: 'home' };
 }
 let GO_LATER = null, SHEET_H = false, POP_SKIP = false;
@@ -785,6 +786,7 @@ function render_() {
   const t = r.view === 'trip' ? D.trips[r.trip] : null;
   document.documentElement.dataset.tab = t && !t.del ? (r.tab || 'today') : 'home';
   if (t && !t.del) { app.innerHTML = tripView(t, r.tab); if (!longAgo(t)) loadInfo(t); }
+  else if (r.view === 'find') app.innerHTML = '<div class="wrap nonav"><div class="topbar"><button class="iconbtn" data-act="home" aria-label="뒤로">' + ic('back') + '</button><h1>찾기</h1><span id="sync" class="sync"></span></div>' + findPage(null) + '</div>';
   else app.innerHTML = homeView();
   const s = $('#sync'); if (s) paintSync(s);
   if ($('#tmap')) mountMap();
@@ -815,7 +817,7 @@ function homeView() {
   const trips = live('trips').sort((a, b) => (a.start || '').localeCompare(b.start || ''));
   const t0 = today();
   const up = trips.filter(t => t.end >= t0), past = trips.filter(t => t.end < t0).reverse();
-  let h = '<div class="wrap nonav"><div class="topbar"><h1>하하가족여행</h1><span id="sync" class="sync"></span><button class="iconbtn" data-act="settings" aria-label="설정">' + ic('gear') + '</button></div>';
+  let h = '<div class="wrap nonav"><div class="topbar"><h1>하하가족여행</h1><span id="sync" class="sync"></span>' + FIND_BTN() + '<button class="iconbtn" data-act="settings" aria-label="설정">' + ic('gear') + '</button></div>';
   h += '<div class="greet">' + nightArt() + greeting() + '</div>';
   h += agoCard();
   if (up[0]) h += heroCard(up[0], 'open');
@@ -1080,7 +1082,7 @@ async function mountDayMap() {
 const TABS = [['today', '오늘'], ['plan', '일정'], ['+', ''], ['pass', '지갑'], ['book', '수첩']];
 /* 지갑 안 「표 | 경비」 — 돈 관리도 지갑에서(팀장님 2026-11-26). 예전 주소 #/…/money 는 지갑 → 경비로 */
 const wseg = () => UI.wseg || 'pass';
-const PAGES = { talk: '번역기', wallet: '예약 모두', prep: '준비물', car: '내 차 어디?', info: '여행 정보', memory: '추억', weather: '날씨', passport: '여권' };
+const PAGES = { talk: '번역기', wallet: '예약 모두', prep: '준비물', car: '내 차 어디?', info: '여행 정보', memory: '추억', weather: '날씨', passport: '여권', find: '찾기' };
 function tripView(t, tab) {
   if (tab === 'over') tab = 'today';
   if (tab === 'recs') { UI.mode = 'want'; tab = 'plan'; }
@@ -1089,10 +1091,10 @@ function tripView(t, tab) {
   const isPage = !!PAGES[tab];
   if (!isPage && !TABS.some(x => x[0] === tab)) tab = 'today';
   let h = '<div class="wrap">' + sideNav(t, tab) + '<div class="topbar">' +
-    (isPage ? '<button class="iconbtn" data-act="tab" data-v="today" aria-label="뒤로">' + ic('back') + '</button><h1>' + PAGES[tab] + '</h1>'
+    (isPage ? '<button class="iconbtn" data-act="' + (tab === 'find' ? 'find-back" data-v="' : 'tab" data-v="today') + '" aria-label="뒤로">' + ic('back') + '</button><h1>' + PAGES[tab] + '</h1>'
       : '<button class="iconbtn" data-act="home" aria-label="여행 목록">' + ic('home') + '</button><h1><button data-act="switch-trip"><span>' + esc(t.title) + '</span>' + ic('down') + '</button></h1>') +
-    '<span id="sync" class="sync"></span>' + (tab !== 'today' && /first|during|last/.test(phase(t)) ? '<button class="iconbtn sos-top" data-act="sos-go" aria-label="도움이 필요해요 (긴급 전화·숙소 주소)">' + ic('call') + '</button>' : '') + '<button class="iconbtn" data-act="trip-menu" data-v="' + esc(t.id) + '" aria-label="여행 메뉴">' + ic('more') + '</button></div>';
-  h += '<div class="flow flow-' + (tab === 'pass' && wseg() === 'money' ? 'money' : tab) + '">' + ({ today: todayTab, plan: planTab, pass: passPage, money: moneyTab, book: bookTab, memory: memoryTab, talk: talkPage, wallet: walletPage, prep: prepPage, car: carPage, info: infoPage, weather: weatherPage, passport: passportPage })[tab](t) + '</div>';
+    '<span id="sync" class="sync"></span>' + (tab !== 'today' && /first|during|last/.test(phase(t)) ? '<button class="iconbtn sos-top" data-act="sos-go" aria-label="도움이 필요해요 (긴급 전화·숙소 주소)">' + ic('call') + '</button>' : '') + (tab !== 'find' ? FIND_BTN() : '') + '<button class="iconbtn" data-act="trip-menu" data-v="' + esc(t.id) + '" aria-label="여행 메뉴">' + ic('more') + '</button></div>';
+  h += '<div class="flow flow-' + (tab === 'pass' && wseg() === 'money' ? 'money' : tab) + '">' + ({ today: todayTab, plan: planTab, pass: passPage, money: moneyTab, book: bookTab, memory: memoryTab, talk: talkPage, wallet: walletPage, prep: prepPage, car: carPage, info: infoPage, weather: weatherPage, passport: passportPage, find: findPage })[tab](t) + '</div>';
   h += '</div><nav class="nav" aria-label="여행 메뉴">' + TABS.map(([k, n]) => k === '+'
     ? '<div><button class="plus" data-act="quick" aria-label="더하기">' + ic('plus') + '</button></div>'
     : '<button class="' + (k === tab || (k === 'pass' && tab === 'wallet') ? 'on' : '') + '" data-act="tab" data-v="' + k + '" aria-current="' + (k === tab ? 'page' : 'false') + '"><span class="pillbg">' + ic(k === 'pass' ? 'wallet' : k) + '</span>' + n + '</button>').join('') + '</nav>';
@@ -1107,6 +1109,7 @@ function sideNav(t, tab) {
   return '<aside class="snav" aria-label="여행 메뉴"><button class="snav-home" data-act="home">' + ic('home') + '<span>하하가족여행</span></button>' +
     '<div class="snav-trip"><small>' + esc(ddayText(t)) + '</small><b>' + esc(t.title) + '</b><span>' + esc(t.start.slice(5).replace('-', '/') + ' – ' + t.end.slice(5).replace('-', '/')) + '</span><button class="linkbtn" data-act="switch-trip">다른 여행</button></div>' +
     '<button class="btn pri snav-add" data-act="quick">' + ic('plus') + '더하기</button>' +
+    '<button class="snav-find' + (tab === 'find' ? ' on' : '') + '" data-act="find-open">' + ic('find') + '<span>찾기</span><kbd>/</kbd></button>' +
     '<nav class="snav-main">' + MAIN.map(([k, n, i]) => b(k, n, i)).join('') + '</nav><div class="snav-h">바로 가기</div><nav class="snav-more">' + MORE.map(([k, n, i]) => b(k, n, i)).join('') + '</nav></aside>';
 }
 let WIDE_NOW = null;
@@ -2118,8 +2121,8 @@ const TK_SUGGEST = { 티켓: ['1일 입장권', '닌텐도 입장권', '푸드 �
 /** 표 색 — 이름으로 (애플 지갑처럼 표마다 색이 달라 한눈에) */
 /* 표 그림(배경) — 팀장님이 만들어 주시면 img/tk-<모양>.webp 로 넣고 여기에 이름을 더함 */
 const TK_ART = ['flight', 'ship', 'rail', 'park', 'tower', 'food', 'show', 'etc']; // 팀장님이 만든 그림 2026-11-26
-const tkColor = (b, lb, tp) => /닌텐도|nintendo/i.test(lb) ? '#D7262E' : /익스프레스|express/i.test(lb) ? '#6A3FC2' : TK_TPL[tp || tkType(b, { label: lb })].col;
-const tkIcon = (b, lb, tp) => /닌텐도/.test(lb) ? '🍄' : /익스프레스/.test(lb) ? '⚡' : TK_TPL[tp || tkType(b, { label: lb })].ic;
+const tkColor = (b, lb, tp) => /입국|세관/.test(lb) ? '#1B3FB0' : /닌텐도|nintendo/i.test(lb) ? '#D7262E' : /익스프레스|express/i.test(lb) ? '#6A3FC2' : TK_TPL[tp || tkType(b, { label: lb })].col;
+const tkIcon = (b, lb, tp) => /입국|세관/.test(lb) ? '🛂' : /닌텐도/.test(lb) ? '🍄' : /익스프레스/.test(lb) ? '⚡' : TK_TPL[tp || tkType(b, { label: lb })].ic;
 /* 표 모양(틀) — 상황마다 미리 만든 표: 칸 이름표 · 색 · 그림. q.type이 없으면 표 이름·예약 종류로 짐작(tkType) */
 const TK_TPL = {
   flight: { n: '탑승권', ic: '✈️', col: '#F25C05', route: 1, f: [['from', '출발'], ['to', '도착'], ['no', '편명'], ['board', '탑승 시각'], ['gate', '탑승구'], ['seat', '좌석'], ['cls', '등급']] },
@@ -3690,6 +3693,16 @@ document.addEventListener('click', e => {
     'item-view': () => itemView(t, D.items[v]),
     'sf-tap': () => { const c = el.closest('.sfc'); if (!c) return; if (c.classList.contains('fold')) { c.classList.remove('dwell'); c.dataset.keep = '1'; tlUnfold(c); } else { delete c.dataset.keep; tlFold(c); } },
     'tl-tap': () => { const card = el.closest('.tl-card'); if (card && card.classList.contains('fold')) { TL_OPEN.add(v); card.classList.remove('dwell'); tlUnfold(card); return; } itemView(t, D.items[v]); },
+    'find-open': () => findOpen(v),
+    'find-back': () => go(UI.findFrom && UI.findFrom !== location.hash ? UI.findFrom : t ? tripUrl(t.id) : '#/'),
+    'find-go': () => findGo(+v),
+    'find-more': () => { FIND.more[v] = 1; findPaint(); },
+    'find-q': () => findSet(v),
+    'find-clear': () => { findSet(''); const x = $('#find-in'); if (x) x.focus(); },
+    'find-recent-clear': () => { LS.set('findRecent', []); findPaint(); },
+    'find-mic': () => listen('ko-KR', txt => findSet(txt)),
+    'find-say': () => speak(v, el.dataset.l),
+    'find-show': () => openSheet('<div class="tr-show" lang="' + esc(el.dataset.l) + '">' + esc(v) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(el.dataset.ko || '') + '</div><div class="sheet-acts"><button class="btn pri" data-act="sheet-close">닫기</button></div>'),
     'rb-open': () => rbOpen(t, v != null ? +v : null),
     'rb-get': () => rbGetSheet(t),
     'rb-pdf': () => rbPdf(t),
@@ -3841,6 +3854,7 @@ document.addEventListener('click', e => {
   if (A[a]) { e.preventDefault(); A[a](); }
 });
 document.addEventListener('input', e => {
+  if (e.target.id === 'find-in') { findType(e.target.value); return; }
   if (e.target.id === 'cv_a') { const t = curTrip(); const fx = (INFO[t.id] || {}).fx; const n = Number(String(e.target.value).replace(/[^\d.]/g, '')) || 0; $('#cv_b').textContent = comma(n * (fx ? fx.rate : t.rate) / 100) + '원'; }
   if (e.target.classList.contains('in') && e.target.inputMode === 'decimal' && e.target.id.startsWith('f_')) {
     const raw = e.target.value.replace(/[^\d.]/g, ''); const [i, d] = raw.split('.'); const v = (i ? Number(i).toLocaleString('ko-KR') : '') + (d != null ? '.' + d : '');
@@ -3850,6 +3864,7 @@ document.addEventListener('input', e => {
 document.addEventListener('submit', async e => {
   e.preventDefault();
   const f = e.target.dataset.form;
+  if (f === 'find') { const x = $('#find-in'); if (x) { findType(x.value, true); x.blur(); } return; }
   if (f === 'sheet' && SHEET) return SHEET.onSave(readForm());
   if (f === 'lock') {
     const p = $('#pass').value.trim(), msg = $('#lockmsg');
@@ -3860,7 +3875,10 @@ document.addEventListener('submit', async e => {
     catch (er) { PASS = ''; LOGGING = false; msg.textContent = er.code === 'pass' ? '암호가 맞지 않아요' : er.code === 'enroll' || er.code === 'locked' ? er.message : (er.code === 'not_setup' || er.code === 'net') ? '서버 준비가 아직 안 됐어요' : '연결이 안 돼요. 인터넷을 확인해 주세요'; }
   }
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#sheet').hidden) return closeSheet();
+  if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && IN() && ME && !RB && !TKV && $('#sheet').hidden && !/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '')) { e.preventDefault(); findOpen(); }
+});
 
 function recToPlan(t, r) {
   const days = daysOf(t), d0 = days.includes(UI.day[t.id]) ? UI.day[t.id] : days.includes(today()) ? today() : days[0]; // 보고 있던 날이 먼저 골라져 있게(늘 1일째였던 것, 2026-11-29)
@@ -4261,8 +4279,177 @@ async function aiEdit() {
     });
 }
 
+/* ---------- 찾기 — 꼭 맞는 낱말이 아니어도, 한국어로 적어도 일본어까지 (팀장님 2026-12-10) ----------
+   엔진·낱말 사전은 search.js(window.HFIND). 여권 번호·예약 번호·남의 「나만 보기」 메모는 찾기에 넣지 않음 */
+const FIND = { q: '', docs: null, p: null, hits: [], more: {}, tm: 0, tj: 0, wait: '', fail: '', books: {} };
+const FIND_BTN = () => '<button class="iconbtn" data-act="find-open" aria-label="찾기">' + ic('find') + '</button>';
+const FIND_CAT = { 이동: 'train', 관광: 'landmark', 식사: 'bowl', 간식: 'cup', 숙소: 'bed', 쇼핑: 'basket', 기타: 'pin' };
+/** 찾기를 어느 여행에 맞출까 — 보고 있는 여행, 없으면 지금·다음 여행 */
+const findTrip = t => t || live('trips').filter(x => x.end >= today()).sort((a, b) => (a.start || '').localeCompare(b.start || ''))[0] || null;
+function findOpen(q) {
+  const r = route(); if (r.view === 'find' || r.tab === 'find') { if (q) findSet(q); const x = $('#find-in'); if (x) { x.focus(); x.select(); } return; }
+  UI.findFrom = location.hash || '#/';
+  if (q) FIND.q = q;
+  const tmp = document.createElement('input'); tmp.className = 'find-tmp'; tmp.setAttribute('aria-hidden', 'true'); document.body.appendChild(tmp); tmp.focus(); // 아이폰은 누른 그 순간에만 자판이 떠서 잠깐 빌려 둠
+  go(r.view === 'trip' ? tripUrl(r.trip, 'find') : '#/find');
+  setTimeout(() => { const x = $('#find-in'); if (x) { x.focus(); if (FIND.q) x.select(); } tmp.remove(); }, 90);
+}
+/** 앱 메뉴도 찾히게 [이름, 설명, 같은 말, 여는 단추, 값] */
+function findMenus(t) {
+  const jp = t && abroad(t);
+  return [
+    ['오늘', '오늘 할 일과 다음 일정', '홈 지금', 'tab', 'today'], ['일정', '날마다 일정표', '계획 스케줄 코스', 'tab', 'plan'],
+    ['지갑 — 탑승권·입장권', '티켓과 큐알을 모아 둔 곳', '표 티켓 큐알 qr 탑승권 바우처', 'tab', 'pass'], ['경비·정산', '쓴 돈, 예산, 나눠 내기', '돈 예산 지출 정산 영수증 비용', 'tab', 'money'],
+    ['예약 모두', '항공·숙소·입장권 예약', '비행기 호텔 항공권 예약번호', 'tab', 'wallet'], ['준비물', '가방별 챙길 짐과 할 일', '짐 체크리스트 챙길 것 가방 할 일', 'tab', 'prep'],
+    ['번역기', '말·글·사진 번역', '통역 번역 파파고 말하기 메뉴판', 'tab', 'talk'], ['날씨와 옷차림', '여행지 날씨', '기온 비 눈 추위 옷 코디', 'tab', 'weather'],
+    ['여권', '가족 여권 카드', '패스포트 passport 여권 만료', 'tab', 'passport'], ['내 차 어디?', '주차한 자리', '주차 주차장 자동차', 'tab', 'car'],
+    ['여행 정보', '환율·나라 정보·숙소 주소', '환율 전압 콘센트 시차 계산 엔화', 'tab', 'info'], ['추억', '일기·사진·가 본 곳', '일기 사진 다이어리 별점', 'tab', 'memory'],
+    ['여행 수첩', '문화·주의할 점·긴급 전화·메모장', '메모 문화 주의 예절 팁 꿀팁', 'tab', 'book'], ['도움이 필요해요 (SOS)', '경찰·구급차·영사관 전화', '긴급 응급 경찰 병원 구급차 길 잃음 119 110 영사관', 'sos-go', ''],
+    ...(jp ? [['세금 환급(면세)', '공항에서 세금 돌려받기', '면세 환급 텍스프리 택스리펀 tax free 리펀', 'refund-open', ''], ['택시에 주소 보여 주기', '숙소 주소를 크게', '택시 주소 기사님', 'taxi', '']] : []),
+    ['인터넷 없이 쓰기', '미리 받아 두기', '오프라인 와이파이 저장', 'offline', ''], ['일정 늦춰요', '늦었을 때 한꺼번에 미루기', '지각 미루기 늦음', 'late', ''], ['설정', '글씨 크기·화면 색·이 기기', '글씨 크게 어둡게 다크 로그아웃 암호', 'settings', ''], ['새 소식', '앱에서 바뀐 것', '업데이트', 'news', '']
+  ].filter(x => t || /^(settings|news)$/.test(x[3]));
+}
+/** 단추를 누른 것과 똑같이(앱의 원래 길 그대로) */
+function findFire(act, v) { const b = document.createElement('button'); b.hidden = true; b.dataset.act = act; if (v !== '' && v != null) b.dataset.v = v; document.body.appendChild(b); b.click(); b.remove(); }
+function findDocs(t) {
+  if (FIND.docs) return FIND.docs;
+  const out = [], cur = t ? t.id : '', ok = r => { const x = D.trips[r.trip]; return x && !x.del; };
+  const dw = d => d ? Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일 ' + '일월화수목금토'[pd(d).getDay()] + '요일' : '';
+  const add = o => { o.o = out.length; o.b = o.trip && o.trip === cur ? .04 : 0; out.push(HFIND.doc(o)); };
+  const sheet = (h, body, btn) => openSheet('<h2>' + esc(h) + '</h2>' + body + '<div class="sheet-acts">' + (btn || '') + '<button class="btn' + (btn ? '' : ' pri') + '" data-act="sheet-close">닫기</button></div>');
+  findMenus(t).forEach(([n, m, kw, act, v]) => add({ k: '메뉴', t: n, m, ic: 'home', col: 'var(--ink)', f: [[n, 1, 1], [m, .7], ...kw.split(' ').map(w => [w, .9, 1])], go: () => findFire(act, v) }));
+  live('items').filter(ok).forEach(i => add({ k: '일정', trip: i.trip, t: i.title, m: [i.date ? md(i.date) : '날짜 미정', i.time, i.place].filter(Boolean).join(' · '), ic: FIND_CAT[i.cat] || 'pin', col: cc(i.cat),
+    f: [[i.title, 1, 1], [i.place, .9, 1], [i.zone, .7, 1], [i.pin, .6], [i.geoq, .6], [i.memo, .65], [i.tip, .6], [i.addr, .65], [i.cat, .5], [(i.go && [i.go.s, i.go.note, ...(i.go.steps || []).map(x => typeof x === 'string' ? x : (x && (x.s || x.t)) || '')].filter(Boolean).join(' ')) || '', .5], [dw(i.date), .6]], go: () => itemView(D.trips[i.trip], i) }));
+  live('bookings').filter(ok).forEach(b => add({ k: '예약', trip: b.trip, t: b.title, m: [b.kind, b.date && md(b.date), b.time, b.place].filter(Boolean).join(' · '), ic: { 항공: 'plane', 숙소: 'bed', 교통: 'train', 주차: 'park' }[b.kind] || 'ticket', col: 'var(--lav)',
+    f: [[b.title, 1, 1], [b.provider, .8, 1], [b.place, .85, 1], [b.kind, .8, 1], [b.jaAddr, .7], [b.memo, .6], [dw(b.date), .6]], go: () => findFire('booking-edit', b.id) }));
+  live('checks').filter(ok).forEach(c => add({ k: '준비물', trip: c.trip, t: c.text, m: [c.done ? '✓ 챙겼어요' : '', c.cat, c.owner ? whoName(c.owner) + ' 가방' : '', c.memo].filter(Boolean).join(' · '), ic: 'prep', col: 'var(--mint)', f: [[c.text, 1, 1], [c.memo, .6], [c.cat, .5], [c.owner, .4]], go: () => findFire('check-edit', c.id) }));
+  live('recs').filter(ok).forEach(r => add({ k: r.kind === '팁' ? '알아 둘 것' : '가고 싶은 곳', trip: r.trip, t: r.name, m: [r.kind, r.area, r.desc].filter(Boolean).join(' · '), ic: r.kind === '팁' ? 'bulb' : 'recs', col: cc(RECC[r.kind] || '기타'), f: [[r.name, 1, 1], [r.area, .75, 1], [r.desc, .65], [r.kind, .5], [r.hours, .35]],
+    go: () => sheet(r.name, '<div class="muted">' + esc([r.kind, r.area].filter(Boolean).join(' · ')) + '</div><p class="find-p">' + esc(r.desc || '') + '</p>' + (r.hours || r.price ? '<div class="muted">' + esc([r.hours && '🕘 ' + r.hours, r.price].filter(Boolean).join(' · ')) + '</div>' : ''),
+      r.kind === '팁' ? '' : '<a class="btn" href="' + esc(mapUrl(r.map || r.name)) + '" target="_blank" rel="noopener">' + ic('pin') + '지도</a><button class="btn pri" data-act="rec-add" data-v="' + esc(r.id) + '">일정에 넣기</button>') }));
+  live('places').filter(ok).forEach(x => add({ k: '가 본 곳', trip: x.trip, t: x.name, m: [(D.trips[x.trip] || {}).title, x.cat, x.memo].filter(Boolean).join(' · '), ic: 'star', col: 'var(--sun)', f: [[x.name, 1, 1], [x.memo, .65], [x.cat, .5]], go: () => findFire('place-edit', x.id) }));
+  live('notes').filter(ok).forEach(n => add({ k: '일기', trip: n.trip, t: String(n.text || '').replace(/\s+/g, ' ').slice(0, 60) || '사진', m: [n.by, n.date && md(n.date), (D.trips[n.trip] || {}).title].filter(Boolean).join(' · '), ic: 'memory', col: 'var(--pink)', f: [[n.text, .95], [dw(n.date), .5]], go: () => findFire('note-edit', n.id) }));
+  live('spends').filter(ok).forEach(x => add({ k: '경비', trip: x.trip, t: x.title || x.cat || '경비', m: [x.date && md(x.date), comma(x.amount) + unit(x.cur || (D.trips[x.trip] || {}).cur), x.payer && whoName(x.payer)].filter(Boolean).join(' · '), ic: 'money', col: cc(x.cat), f: [[x.title, 1, 1], [x.memo, .6], [x.cat, .6], [dw(x.date), .5]], go: () => findFire('spend-edit', x.id) }));
+  live('memos').filter(m => ok(m) && (!m.secret || m.owner === ME)).forEach(m => add({ k: '메모', trip: m.trip, t: String(m.text || '').replace(/\s+/g, ' ').slice(0, 60), m: [m.secret ? '🔒 나만 보기' : '', m.owner || m.by].filter(Boolean).join(' · '), ic: 'pen', col: 'var(--sun)', f: [[m.text, .95]], go: () => m.owner === ME ? memoEdit(D.trips[m.trip], m) : sheet('메모', '<p class="find-p">' + esc(m.text) + '</p>') }));
+  live('trips').forEach(x => add({ k: '여행', t: x.title, m: [x.place, x.start && x.start.replace(/-/g, '.')].filter(Boolean).join(' · '), ic: 'plane', col: 'var(--sky)', f: [[x.title, 1, 1], [x.place, .95, 1], [x.story, .5], [x.start && x.start.slice(0, 4) + '년 ' + dw(x.start), .6]], go: () => go(tripUrl(x.id)) }));
+  if (t) {
+    const G = window.GUIDE || {}, c = t.country;
+    ((G.PHRASES && G.PHRASES[c] || {}).groups || []).forEach(([g, l]) => l.forEach(([jp, rd, ko]) => add({ k: '이렇게 말해요', t: ko, m: jp + ' · ' + rd, ic: 'speaker', col: 'var(--sky)', f: [[ko, 1, 1], [jp, 1], [rd, .85, 1], [g, .4]],
+      go: () => sheet(ko, '<div class="tr-show" lang="' + trLang(t)[0] + '">' + esc(jp) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(rd) + '</div>', '<button class="btn" data-act="ph-say" data-l="' + trLang(t)[2] + '" data-v="' + esc(jp) + '">' + ic('speaker') + '듣기</button>') })));
+    const read = (h, x) => () => sheet(h, '<p class="find-p">' + telLinkify(esc(x), c) + '</p>');
+    ((G.CULTURE || {})[c] || []).forEach(([h, x]) => add({ k: '알아 둘 것', t: h, m: x, ic: 'bulb', col: 'var(--mint)', f: [[h, 1, 1], [x, .6]], go: read(h, x) }));
+    ((G.CAUTION || {})[c] || []).forEach(([g, e, h, x]) => add({ k: '알아 둘 것', t: h, m: x, ic: 'sos', col: 'var(--warn)', f: [[h, 1, 1], [x, .6], [g, .4]], go: read(h, x) }));
+    ((G.SOS_MORE || {})[c] || []).forEach(([n, ph, x]) => add({ k: '알아 둘 것', t: n, m: ph + ' · ' + x, ic: 'call', col: 'var(--warn)', f: [[n, 1, 1], [x, .7], ['긴급 전화 연락처', .7]], go: () => sheet(n, '<p class="find-p">' + telA(ph, c) + '<br>' + esc(x) + '</p>') }));
+    const b = bookFor(t);
+    if (b) try {
+      const key = t.id + ':' + D.rev, R = FIND.books[key] || (FIND.books = { [key]: Object.assign(rbBuild(t, b), { t, b }) })[key], P = rbPlain(R);
+      R.P.forEach((x, i) => { if (x.k !== 'page' || x.p.day || x.p.recs) return; add({ k: '여행책', t: x.p.h, m: (x.c ? x.c.t : '') + ' · ' + (i + 1) + '쪽', ic: 'book', col: 'var(--coral)', body: 1, f: [[x.p.h, .95, 1], [P[i], .5]], go: q => { rbOpen(t, i); if (RB && q) { RB.flash = q; rbPaint(''); } } }); });
+    } catch (e) { console.error(e); }
+  }
+  return FIND.docs = out;
+}
+/** 적은 말의 외국말 — 사전(인터넷 없이) → 전에 번역해 둔 것 → 없으면 need */
+function findForeign(t, p) {
+  if (!t || !abroad(t) || !p.list.length || p.list.some(x => x.cho)) return null;
+  const L = trLang(t), ja = L[0] === 'ja', mem = LS.get('findTr', {}), words = p.list.map(x => x.w).join(' ');
+  if (p.ja) {
+    if (!ja) return null;
+    const d = p.list.length === 1 && HFIND.dictOf(p.list[0].w); if (d) return { L, out: d.j, ko: d.k, rd: d.r, back: true };
+    const k = 'ja>ko:' + p.raw; return mem[k] ? { L, out: p.raw, ko: mem[k], rd: findRd(p.raw), back: true } : { L, need: k, text: p.raw, from: 'ja', to: 'ko', back: true };
+  }
+  if (ja) {
+    const ds = p.whole ? [p.whole] : p.list.map(x => HFIND.dictOf(x.w));
+    if (ds.every(Boolean)) return { L, out: ds.map(d => d.j).join(' '), rd: ds.map(d => d.r).join(' '), ko: p.raw, place: ds.some(d => d.place) };
+  }
+  if (!/[가-힣]/.test(words) || /[ㄱ-ㅣ]/.test(words) || words.length < 2) return null;
+  const k = 'ko>' + L[0] + ':' + words;
+  return mem[k] ? { L, out: mem[k], rd: findRd(mem[k]), ko: p.raw } : { L, need: k, text: words, from: 'ko', to: L[0] };
+}
+const findRd = s => /^[ぁ-ゖァ-ヺー・\s]+$/.test(s) ? HFIND.kana(s) : '';
+async function findTranslate(x) {
+  if (FIND.wait === x.need) return; FIND.wait = x.need;
+  try { const r = await call('translate', x.text, x.from, x.to), out = String((r && r.text) || '').trim();
+    if (out) { const m = LS.get('findTr', {}), ks = Object.keys(m); if (ks.length > 150) ks.slice(0, 50).forEach(k => delete m[k]); m[x.need] = out; LS.set('findTr', m); } else FIND.fail = x.need;
+  } catch (e) { FIND.fail = x.need; }
+  if (FIND.wait === x.need) FIND.wait = ''; findPaint();
+}
+function findType(v, now) {
+  FIND.q = v; FIND.more = {}; FIND.fail = ''; const b = $('.find-x'); if (b) b.hidden = !v;
+  clearTimeout(FIND.tm); clearTimeout(FIND.tj); FIND.tm = setTimeout(findPaint, now ? 0 : 130);
+  FIND.tj = setTimeout(() => { const t = findTrip(curTrip()), x = findForeign(t, HFIND.parse(FIND.q)); if (x && x.need && navigator.onLine !== false) findTranslate(x); }, now ? 0 : 700);
+}
+function findSet(q) { const x = $('#find-in'); if (x) x.value = q; findType(q, true); window.scrollTo(0, 0); }
+const findRecent = q => { q = String(q || '').trim(); if (q.length < 2) return; LS.set('findRecent', [q, ...LS.get('findRecent', []).filter(x => x !== q)].slice(0, 8)); };
+function findPaint() { const el = $('#find-out'); if (el) { el.innerHTML = findOut(curTrip()); try { fixOrphans(el); } catch (e) {} } }
+function findPage(t) {
+  FIND.docs = null;
+  return '<form class="find-bar" data-form="find" role="search">' + ic('find') + '<input id="find-in" class="in" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="' + (findTrip(t) && abroad(findTrip(t)) ? '한국어·' + trLang(findTrip(t))[1] + ' 모두 찾아요' : '무엇이든 찾아요') + '" aria-label="찾을 말" value="' + esc(FIND.q) + '">' +
+    '<button type="button" class="find-x" data-act="find-clear" aria-label="지우기"' + (FIND.q ? '' : ' hidden') + '>✕</button><button type="button" class="iconbtn" data-act="find-mic" aria-label="말로 찾기">' + ic('mic') + '</button></form><div id="find-out" aria-live="polite">' + findOut(t) + '</div>';
+}
+/** 찾은 낱말에 색 — 띄어쓰기가 달라도 */
+function findHl(text, words) {
+  const s = String(text || ''), l = [...new Set(words)].filter(w => w && (w.length > 1 || /[一-龯]/.test(w))).sort((a, b) => b.length - a.length).slice(0, 12);
+  if (!l.length) return esc(s);
+  const re = new RegExp('(' + l.map(w => [...w].map(c => c.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('[\\s·\\-.,()]{0,2}')).join('|') + ')', 'gi');
+  return s.split(re).map((x, i) => i % 2 ? '<mark>' + esc(x) + '</mark>' : esc(x)).join('');
+}
+function findRow(h, n, words) {
+  const d = h.d, ws = words.concat(h.term || []);
+  let m = d.m || '';
+  if (h.term && h.at && h.at !== d.t && !HFIND.clean(d.t).includes(h.term) && !HFIND.clean(m).slice(0, 60).includes(h.term)) { // 어디에 그 말이 있는지 둘레만
+    const s = h.at.replace(/\s+/g, ' '), re = new RegExp([...h.term].map(c => c.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('[\\s·\\-.,()]{0,2}'), 'i'), at = s.search(re);
+    if (at >= 0) m = (d.body ? d.m + ' — ' : '') + (at > 18 ? '…' : '') + s.slice(Math.max(0, at - 18), at + 60) + (s.length > at + 60 ? '…' : '');
+  }
+  return '<button class="row find-row" data-act="find-go" data-v="' + n + '">' + ib(d.ic, d.col, 1) + '<span class="body"><span class="t">' + findHl(d.t, ws) + '</span>' + (m ? '<span class="m clamp2">' + findHl(m, ws) + '</span>' : '') + (h.tier === 2 && h.why ? '<span class="find-why">' + esc(h.why) + '</span>' : '') + '</span></button>';
+}
+function findCard(t, x) {
+  const l = x.L[2], chip = x.back ? x.L[1] + ' → 한국어' : x.L[1] + '로';
+  if (x.need) return FIND.fail === x.need || navigator.onLine === false ? '<div class="card find-ja muted">' + (navigator.onLine === false ? '인터넷이 이어지면 ' + x.L[1] + '로도 찾아 드려요' : x.L[1] + '로 옮기지 못했어요. 잠시 뒤 다시 적어 주세요') + '</div>' : '<div class="card find-ja muted">' + x.L[1] + '로 옮기는 중…</div>';
+  const inTrip = today() >= t.start && today() <= t.end, city = HFIND.dictOf(cityOf(t)), q = x.out + (!inTrip && !x.place && city && city.place && !x.out.includes(city.j) ? ' ' + city.j : '');
+  return '<div class="card find-ja"><small>' + esc(chip) + (x.ko && x.back ? ' — <b>' + esc(x.ko) + '</b>' : '') + '</small><div class="tr-big" lang="' + x.L[0] + '">' + esc(x.out) + '</div>' + (x.rd ? '<div class="muted">' + esc(x.rd) + '</div>' : '') +
+    '<a class="btn pri wide" href="' + esc(mapUrl(q)) + '" target="_blank" rel="noopener">' + ic('pin') + '구글 지도에서 찾기' + (inTrip ? ' (내 둘레)' : '') + '</a>' +
+    '<div class="tr-btns four"><a class="btn" href="https://www.google.com/search?q=' + encodeURIComponent(x.out) + '" target="_blank" rel="noopener">' + ic('find') + '구글</a><button class="btn" data-act="find-say" data-l="' + l + '" data-v="' + esc(x.out) + '">' + ic('speaker') + '듣기</button><button class="btn" data-act="find-show" data-l="' + x.L[0] + '" data-ko="' + esc(x.ko || '') + '" data-v="' + esc(x.out) + '">' + ic('text') + '크게</button><button class="btn" data-act="copy-text" data-v="' + esc(x.out) + '">' + ic('copy') + '복사</button></div></div>';
+}
+function findOut(t0) {
+  const t = findTrip(t0), q = FIND.q.trim();
+  if (!q) {
+    const rc = LS.get('findRecent', []), ex = t && abroad(t) ? ['화장실', '편의점', '약국', '라멘', '지하철', '보관함', '면세', '체크인', '우산', '도톤보리'] : ['숙소', '주차', '맛집', '준비물', '사진'];
+    const chips = l => '<div class="chips find-chips">' + l.map(x => '<button class="chipbtn" data-act="find-q" data-v="' + esc(x) + '">' + esc(x) + '</button>').join('') + '</div>';
+    return (rc.length ? '<div class="sec"><div class="sec-h"><h3>최근에 찾은 말</h3><button class="linkbtn" data-act="find-recent-clear">지우기</button></div>' + chips(rc) + '</div>' : '') +
+      '<div class="sec"><div class="sec-h"><h3>이런 말을 찾아보세요</h3></div>' + chips(ex) + '</div>' +
+      '<div class="muted small find-help">일정·예약·준비물·경비·일기·여행책까지 한 번에 찾아요. 조금 틀리게 적어도, 첫소리만(ㅎㅈㅅ) 적어도 괜찮아요.</div>';
+  }
+  const p = HFIND.parse(q), fx = findForeign(t, p);
+  if (!p.list.length) return '<div class="card empty">찾을 말을 적어 주세요</div>';
+  if (fx && !fx.need) { if (!fx.back) HFIND.add(p, fx.out, fx.L[1]); else HFIND.add(p, fx.ko, '한국어'); }
+  const all = HFIND.run(p, findDocs(t)), here = h => !h.d.trip || (t && h.d.trip === t.id);
+  const words = p.list.map(x => x.w).concat(fx && fx.out ? HFIND.clean(fx.out) : [], fx && fx.back && fx.ko ? HFIND.clean(fx.ko) : []);
+  FIND.hits = all;
+  const no = new Map(all.map((h, i) => [h, i])), row = h => findRow(h, no.get(h), words);
+  const t1 = all.filter(h => h.tier === 1 && here(h)), t2 = all.filter(h => h.tier === 2 && here(h)), ot = all.filter(h => !here(h));
+  const block = (key, title, l, n, sub) => { const c = FIND.more[key] ? l.length : Math.min(n, l.length); return '<div class="sec"><div class="sec-h"><h3>' + esc(title) + ' <span class="muted num">' + l.length + '</span></h3></div>' + (sub ? '<div class="muted small find-sub">' + sub + '</div>' : '') + '<div class="card find-list">' + l.slice(0, c).map(row).join('') + (c < l.length ? '<button class="linkbtn find-morebtn" data-act="find-more" data-v="' + esc(key) + '">' + (l.length - c) + '개 더 보기</button>' : '') + '</div></div>'; };
+  let h = fx ? findCard(t, fx) : '';
+  const g = new Map(); t1.forEach(x => { if (!g.has(x.d.k)) g.set(x.d.k, []); g.get(x.d.k).push(x); });
+  [...g].forEach(([k, l]) => { h += block(k, k, l, g.size === 1 ? 8 : 4); });
+  if (t2.length) h += block('near', t1.length ? '비슷한 것' : '꼭 맞는 것은 없지만 비슷해요', t2, t1.length ? 5 : 10);
+  if (ot.length) h += block('other', '다른 여행', ot, t1.length + t2.length ? 4 : 10);
+  if (!all.length) h += '<div class="card empty">' + art('notebook') + '<b>앱 안에서는 「' + esc(q) + '」을(를) 찾지 못했어요</b>' + (fx && fx.out ? '위의 단추로 구글 지도에서 찾아보세요.' : '더 짧은 말로 적어 보세요.') + (fx && fx.out ? '' : '<a class="btn" style="margin-top:10px" href="' + esc(mapUrl(q)) + '" target="_blank" rel="noopener">' + ic('pin') + '구글 지도에서 찾기</a>') + '</div>';
+  return h;
+}
+function findGo(n) {
+  const h = FIND.hits[n]; if (!h) return; findRecent(FIND.q);
+  const d = h.d, cur = curTrip(), run = () => d.go(h.term && d.body ? FIND.q.trim() : '');
+  if (d.trip && (!cur || cur.id !== d.trip)) { go(tripUrl(d.trip, 'today')); setTimeout(run, 350); return; } // 다른 여행 것은 그 여행으로 가서 엶(고칠 때 다른 여행에 붙지 않게)
+  if (d.k === '메뉴' && !cur) { const t = findTrip(null); if (t && !/^(설정|새 소식)$/.test(d.t)) { go(tripUrl(t.id, 'today')); setTimeout(run, 350); return; } }
+  if (!d.trip && !cur && d.body) { const t = findTrip(null); if (t) { go(tripUrl(t.id, 'book')); setTimeout(run, 350); return; } }
+  run();
+}
+
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.8', d: '2026-12-10', title: '앱 안에서 무엇이든 찾아요', items: [
+    ['find', 'var(--sky)', '돋보기를 눌러 찾기', '화면 위 돋보기를 누르고 적으면 일정·예약·준비물·경비·일기·여행책까지 한 번에 찾아요.'],
+    ['bulb', 'var(--sun)', '조금 틀려도 괜찮아요', '「도돈보리」라고 적어도 도톤보리를, 「지하철」이라고 적으면 전철까지 찾아요. 첫소리만(ㅎㅈㅅ) 적어도 돼요.'],
+    ['globe', 'var(--coral)', '한국어로 적으면 일본어로도', '「약국」이라고 적으면 薬局(얏쿄쿠)로 바꿔 구글 지도에서 바로 찾고, 소리로 듣고, 크게 보여 줄 수 있어요.']] },
   { v: '9.7', d: '2026-12-09', title: '여행책을 이북처럼 읽어요', items: [
     ['book', 'var(--coral)', '책갈피·형광펜·메모', '읽다가 🔖로 책갈피를 꽂고, 글자를 꾹 눌러 고르면 네 가지 색 형광펜을 칠해요. 칠한 곳을 누르면 메모를 달아요.'],
     ['bulb', 'var(--sky)', '책 전체 찾기', '☰ 책 메뉴에서 「면세」, 「제2터미널」처럼 찾고 싶은 말을 적으면 그 쪽으로 바로 가서 낱말을 비춰 줘요.'],

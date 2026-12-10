@@ -2082,3 +2082,31 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 .rb[data-th="night"] .rb-era span{background:hsl(calc(20 + var(--i)*26) 25% 22%);color:#eee}
 .rb[data-th="paper"] .rb-era span,.rb[data-th="sepia"] .rb-era span{background:hsl(calc(20 + var(--i)*26) 70% 92%);color:#2a2622}
 @media (prefers-color-scheme:dark){.rb:not([data-th]),.rb[data-th=""]{--hl-y:#8A7316;--hl-g:#2F6B3A;--hl-p:#7A3150;--hl-b:#2B5A8C}}
+
+/* ---------- 찾기 (2026-12-10) ---------- */
+.find-bar{position:relative;display:flex;align-items:center;gap:8px;margin:6px 0 4px}
+.find-bar>svg.i{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--faint);pointer-events:none}
+.find-bar .in{flex:1;min-width:0;padding:0 44px 0 42px;border-radius:99px;-webkit-appearance:none;appearance:none}
+.find-bar .in::-webkit-search-cancel-button{display:none}
+.find-x{position:absolute;right:56px;width:40px;height:44px;color:var(--soft);font-size:15px}
+.find-tmp{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;font-size:16px}
+.find-chips{display:flex;flex-wrap:wrap;gap:8px}
+.find-help{margin:16px 2px}
+.find-sub{margin:-2px 2px 8px}
+.find-list{padding:2px 16px}
+.find-row .t,.find-row .m{display:block;overflow-wrap:anywhere}
+.find-row .m.clamp2{display:-webkit-box}
+.find-row{align-items:flex-start}
+.find-row .ib{margin-top:2px}
+.find-why{display:inline-block;margin-top:4px;font-size:12px;font-weight:600;line-height:1.4;color:var(--soft)}
+.find-row mark,.find-ja mark{background:color-mix(in srgb,var(--sun) 48%,transparent);color:inherit;border-radius:4px;padding:0 1px}
+.find-morebtn{display:flex;width:100%;justify-content:center;border-top:1px solid var(--line)}
+.find-ja{margin-top:10px}
+.find-ja>small{color:var(--soft);font-weight:700;font-size:13px}
+.find-ja .btn.wide{margin-top:12px;justify-content:center}
+.find-p{white-space:pre-line;overflow-wrap:anywhere;line-height:1.65;margin:10px 0}
+.snav-find kbd{margin-left:auto;font:700 12px/1 var(--font);color:var(--faint);border:1px solid var(--line);border-radius:6px;padding:3px 7px}
+@media (min-width:1100px){.snav .snav-find{background:var(--fill);margin-bottom:4px}.snav .snav-find.on{background:color-mix(in srgb,var(--coral) 14%,transparent);color:var(--coral)}}
+@media (max-width:360px){.topbar{gap:6px}.find-ja .tr-btns.four{grid-template-columns:repeat(4,minmax(0,1fr))}.find-ja .tr-btns.four .btn{font-size:13px;flex-direction:column;gap:2px;padding:6px 2px}}
+
+.flow.flow-find{display:block;max-width:760px}
