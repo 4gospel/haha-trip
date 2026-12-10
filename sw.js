@@ -2,9 +2,9 @@
 // · 화면(HTML): 인터넷을 3초까지만 기다리고 늦으면 받아 둔 것 · 판 번호(?v=)가 붙은 파일·그림·라이브러리: 받아 둔 것 먼저
 // · 성공한 응답만 담음(404·와이파이 로그인 화면이 좋은 사본을 덮지 않게) · 스크립트 자리에 HTML을 주지 않음
 // · 「여행 전 준비」로 받은 haha-assets-* 는 새 판이 나와도 지우지 않음
-const C = 'haha-v123';
+const C = 'haha-v124';
 const ASSETS = 'haha-assets-v1';
-const SHELL = ['./', 'index.html', 'app.css?v=123', 'guide.js?v=123', 'book-osaka.js?v=123', 'search.js?v=123', 'app.js?v=123', 'favicon.png', 'manifest.webmanifest', 'assets.json', 'lib/qrcode.js', 'lib/jsbarcode.min.js', 'lib/zxing.min.js', 'lib/leaflet/leaflet.js', 'lib/leaflet/leaflet.css'];
+const SHELL = ['./', 'index.html', 'app.css?v=124', 'guide.js?v=124', 'book-osaka.js?v=124', 'search.js?v=124', 'app.js?v=124', 'favicon.png', 'manifest.webmanifest', 'assets.json', 'lib/qrcode.js', 'lib/jsbarcode.min.js', 'lib/zxing.min.js', 'lib/leaflet/leaflet.js', 'lib/leaflet/leaflet.css'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C && /^haha-v/.test(k)).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 const good = r => r && r.ok && !r.redirected && r.type === 'basic';
@@ -26,6 +26,7 @@ self.addEventListener('fetch', e => {
   const req = e.request, u = new URL(req.url);
   if (req.method === 'GET' && u.host === 'tile.openstreetmap.org') { e.respondWith(tile(req)); return; }
   if (req.method !== 'GET' || u.origin !== location.origin) return;
+  if (/\/map\//.test(u.pathname)) { e.respondWith(caches.match(req).then(r => r || fetch(req))); return; } // 큰 지도 파일은 haha-assets에만(두 벌 담지 않게)
   if (u.searchParams.has('fresh')) return; // 새 판 확인은 늘 인터넷으로, 담지 않음
   if (req.mode === 'navigate') {
     const net = fetch(req).then(r => keep(req, r));

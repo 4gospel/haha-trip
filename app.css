@@ -2110,3 +2110,5 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 @media (max-width:360px){.topbar{gap:6px}.find-ja .tr-btns.four{grid-template-columns:repeat(4,minmax(0,1fr))}.find-ja .tr-btns.four .btn{font-size:13px;flex-direction:column;gap:2px;padding:6px 2px}}
 
 .flow.flow-find{display:block;max-width:760px}
+.of-line{display:block;width:100%;margin:8px 0 0;padding:8px 12px;border:0;border-radius:12px;background:transparent;color:var(--soft);font:inherit;font-size:13px;font-weight:600;text-align:center;min-height:36px}
+#ivmap{position:relative;z-index:0}#ivmap .tmap-wait{height:100%}

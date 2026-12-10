@@ -30,11 +30,34 @@ let ME = LS.get('me', '');
 const UI = { mode: LS.get('mode', 'tl'), pcat: LS.get('pcat', '전체'), recK: '전체', memK: 'note', day: {}, showPast: false };
 const slim = d => { const c = JSON.parse(JSON.stringify(d)); ['notes', 'spends', 'bookings', 'parks', 'places', 'trips'].forEach(k => Object.values(c[k] || {}).forEach(r => { if (r && r.thumb) delete r.thumb; if (r && r.cover && k === 'trips') delete r.cover; })); return c; };
 const persist = () => {
+  offSave();
   let okQ = LS.set('q', Q);
   if (!okQ) { LS.set('data', slim(D)); okQ = LS.set('q', Q); } // 못 보낸 고침이 먼저(데이터 전문가)
   if (!LS.set('data', D) && !LS.set('data', slim(D)) && !persist.warned) { persist.warned = true; setTimeout(() => toast('휴대폰 저장 공간이 모자라요. 인터넷에 연결되면 구글에 저장돼요'), 50); }
   if (!okQ && !persist.qw) { persist.qw = true; setTimeout(() => toast('고친 내용을 이 휴대폰에 담지 못했어요. 인터넷 연결을 확인해 주세요'), 50); }
 };
+/* 자료 사본(인터넷 없을 때) — localStorage는 아이폰에서 약 5MB라 사진이 빠진 채(slim) 남던 것 → 사진까지 온전한 사본을 IndexedDB 「haha-off」에도 둠(2026-12-10).
+   열 때 이 사본으로 빠진 사진·더 새 기록을 채움. 그 전에는 쓰지 않음(빠진 사본이 온전한 사본을 덮지 않게) */
+var OFF_DB = null, OFF_READY = false, OFF_T = 0, OFF_AT = 0;
+function offDb() { return OFF_DB || (OFF_DB = new Promise((res, rej) => { const r = indexedDB.open('haha-off', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); OFF_DB = null; }; res(r.result); }; r.onerror = () => { OFF_DB = null; rej(r.error); }; })); }
+async function offGet(k) { try { const db = await offDb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result == null ? null : q.result); q.onerror = () => res(null); }); } catch (e) { return null; } }
+async function offPut(k, v) { try { const db = await offDb(); await new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); }); return true; } catch (e) { return false; } }
+function offSave(now) { if (!OFF_READY) return; clearTimeout(OFF_T); OFF_T = setTimeout(async () => { if (WIPED || !IN() || !Number(D.rev)) return; if (await offPut('data', JSON.stringify(D))) OFF_AT = Date.now(); }, now ? 0 : 1500); }
+async function offRestore() {
+  try {
+    const x = IN() ? await offGet('data') : null;
+    if (x && !WIPED && IN()) {
+      const o = norm(JSON.parse(x)), newer = Number(o.rev) > Number(D.rev); let n = 0;
+      COLS.forEach(c => Object.keys(o[c]).forEach(id => { const r = o[c][id], cur = D[c][id]; if (!r) return;
+        if (!cur) { if (newer) { D[c][id] = r; n++; } return; }
+        if ((r.ts || 0) > (cur.ts || 0)) { D[c][id] = r; n++; return; }
+        if ((r.ts || 0) === (cur.ts || 0)) ['thumb', 'cover'].forEach(k => { if (r[k] && cur[k] === undefined) { cur[k] = r[k]; n++; } }); }));
+      if (newer) { D.rev = o.rev; if (!(D.meta.family || []).length) D.meta = o.meta; }
+      if (n && typeof render === 'function') { if (typing()) RENDER_LATER = true; else render(); }
+    }
+  } catch (e) {} finally { OFF_READY = true; offSave(); }
+}
+setTimeout(offRestore, 0);
 if (LS.get('big', false)) document.documentElement.classList.add('big');
 if (LS.get('big', false) && LS.get('bigx', false)) document.documentElement.classList.add('bigx'); // 아주 크게(2026-11-29 — 크게가 12%뿐이라 어르신께 모자라던 것)
 /* 화면 밝기 — LS theme: 'light'(처음) | 'dark' | 'auto'(휴대폰 설정 따라). html data-theme="dark"면 어두운 색 토큰(2026-11-29) */
@@ -350,6 +373,7 @@ function wipeDevice(msg) {
   PASS = ''; TOK = ''; ME = ''; PASS_MEM = null; PASSPORTS = null; Object.keys(REVEAL).forEach(k => delete REVEAL[k]);
   try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
   try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {}
+  clearTimeout(OFF_T); try { indexedDB.deleteDatabase('haha-off'); } catch (e) {}
   try { window.caches && caches.delete('haha-tiles-v1'); } catch (e) {} // 지도 조각(어디를 봤는지)도
   TK_HAVE.clear(); D = empty(); Q = []; try { closeSheet(); } catch (e) {}
   toast(msg || '이 기기에서 나갔어요'); setTimeout(() => location.replace(location.pathname), 1600);
@@ -552,7 +576,7 @@ async function loadInfo(t) {
     if (g) {
       INFO[key].geo = g;
       const w = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + g.lat + '&longitude=' + g.lng + '&current=temperature_2m,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&forecast_days=16&timezone=' + encodeURIComponent(g.tz || 'auto'))).json();
-      INFO[key].wx = w;
+      INFO[key].wx = w; if (w && w.daily && t.end >= today()) LS.set('wx.' + t.id, { at: Date.now(), w });
       const lastFc = w.daily && w.daily.time[w.daily.time.length - 1];
       if (!lastFc || lastFc < t.end) {
         const nk = 'norm.' + g.lat + ',' + g.lng + '.' + t.start + '.' + t.end;
@@ -578,7 +602,11 @@ async function loadInfo(t) {
         INFO[key].normal = nm;
       }
     }
-  } catch (e) { INFO[key].wxErr = 1; }
+  } catch (e) { // 인터넷이 없으면 마지막에 받아 둔 날씨·평년값으로
+    const s = LS.get('wx.' + t.id, null), g = INFO[key].geo || LS.get('geo.' + city, null); INFO[key].at = Date.now() - 29 * 60 * 1000;
+    if (g) { INFO[key].geo = g; INFO[key].normal = INFO[key].normal || LS.get('norm.' + g.lat + ',' + g.lng + '.' + t.start + '.' + t.end, null); }
+    if (s && s.w) { INFO[key].wx = s.w; INFO[key].wxAt = s.at; } else INFO[key].wxErr = 1;
+  }
   wxItemsLoad(t);
   const cur = t.cur || (COUNTRY[t.country] || {}).cur;
   if (cur && cur !== 'KRW') {
@@ -938,6 +966,26 @@ function leaflet() {
     const sc = document.createElement('script'); sc.src = 'lib/leaflet/leaflet.js'; sc.onload = () => ok(window.L); sc.onerror = () => { LEAF = null; no(new Error('지도')); }; document.head.append(sc);
   }));
 }
+/* 인터넷 없이도 보이는 지도(2026-12-10) — 오사카·교토·간사이·인천공항 둘레의 열린 지도 자료(OpenStreetMap → Protomaps)를 우리가 만든 파일 하나로 휴대폰에 받아 둠.
+   인터넷이 되면 예전처럼 OSM 그림, 안 되거나 못 받은 칸이 있으면 이 지도를 그 아래에 깖. 만드는 법 test/make_map.py */
+const OFM_F = 'map/trip-1.pmtiles'; let OFM = null;
+const libJs = f => new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = f; sc.onload = ok; sc.onerror = () => { sc.remove(); no(new Error(f)); }; document.head.append(sc); });
+function ofMap() {
+  return OFM || (OFM = (async () => {
+    const r = window.caches && await caches.match(OFM_F); if (!r) throw new Error('받아 둔 지도 없음');
+    const blob = await r.blob();
+    if (!window.pmtiles) await libJs('lib/pmtiles.js'); if (!window.protomapsL) await libJs('lib/protomaps-leaflet.js');
+    return new window.pmtiles.PMTiles(new window.pmtiles.FileSource(new File([blob], 'trip.pmtiles')));
+  })().catch(e => { OFM = null; throw e; }));
+}
+async function ofMapAdd(map) {
+  if (map._of) return; map._of = true;
+  try { const src = await ofMap(); if (!map.getContainer().isConnected) return; window.protomapsL.leafletLayer({ url: src, flavor: 'light', lang: 'ko', maxDataZoom: 14, maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map).setZIndex(0); } catch (e) { map._of = false; }
+}
+function baseTiles(L, map) {
+  const tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: 'anonymous', zIndex: 1 });
+  tl.on('tileerror', () => ofMapAdd(map)); tl.addTo(map); if (navigator.onLine === false) ofMapAdd(map);
+}
 function mapHtml(tid) {
   const pins = mapPins(tid), got = pins.filter(p => p.r.lat != null), kr = got.filter(p => p.r.cc === 'KR' || p.k !== 'out' && !p.r.cc).length;
   const mk = tid ? 'trip' : (UI.mapK || 'world');
@@ -956,7 +1004,7 @@ async function mountMap(again) {
   if (!MAP) {
     el.innerHTML = '';
     MAP = L.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true, worldCopyJump: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: 'anonymous' }).addTo(MAP);
+    baseTiles(L, MAP);
     MAP._pins = L.layerGroup().addTo(MAP);
   }
   MAP._pins.clearLayers();
@@ -1035,7 +1083,7 @@ async function mountDayMap() {
   if (!DMAP) {
     el.innerHTML = '';
     DMAP = L.map(el, { scrollWheelZoom: false, zoomControl: true, attributionControl: true, zoomSnap: 0.25, zoomDelta: 0.5 }); // 잘게 맞춰 한 단계 덜 확대되던 것을 줄임
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: 'anonymous' }).addTo(DMAP);
+    baseTiles(L, DMAP);
     DMAP._g = L.layerGroup().addTo(DMAP);
   }
   DMAP._g.clearLayers(); DMAP._mk = [];
@@ -1159,6 +1207,7 @@ function todayTab(t) {
   const c = countryOf(t);
   let h = '<div class="greet">' + nightArt() + greeting() + ' · <b>' + (ph === 'before' ? esc(t.place.split('·')[0].replace(/^일본\s*/, '').trim() || t.title) + '까지 ' + dayDiff(t0, t.start) + '일' : ph === 'after' ? '즐거운 추억이 됐어요' : '여행 ' + (dayDiff(t.start, t0) + 1) + '일째') + '</b></div>';
   h += heroCard(t, ph === 'before' ? '' : 'mini');
+  h += ofLine(t);
   h += newYearCard(today(), t);
   h += flightEveCard(t, t0);
   if (thm() >= '20:00' && !live('notes', t.id).some(n => (n.date || '') === t0 && (n.by === ME || n.owner === ME))) h += '<div class="sec"><button class="alert" style="--cc:var(--pink)" data-act="note-new">' + ib('pen', 'var(--pink)') + '<span><b>📔 오늘 하루 한 줄 남기기</b><span>가장 좋았던 것 하나 · 사진 한 장 — 나중에 「추억」에서 다시 봐요</span></span></button></div>'; // 밤 8시부터, 오늘 일기가 아직 없을 때
@@ -1693,7 +1742,7 @@ function itemView(t, i) {
     h += '<div class="iv-tk" style="--wc:' + col + '"><span class="wl-ic">' + tkIcon(tb, i.tk.label) + '</span><span><b>' + esc(i.tk.label) + '</b><small>이 일정에서 쓰는 티켓</small></span><button class="btn pri" data-act="tk-gate" data-v="' + esc(tb.id) + '" data-label="' + esc(i.tk.label) + '">' + (tkAll() ? '가족 모두' : '내 티켓') + '</button><button class="btn' + (tkAll() ? '' : ' hide') + '" data-act="tk-me" data-v="' + esc(ME) + '">' + esc(ME) + ' 티켓</button></div>'; }
   h += goHtml(i);
   if (q.trim()) {
-    h += '<div class="iv-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="지도" src="https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ko&z=15&output=embed"></iframe></div>';
+    h += navigator.onLine === false && i.lat != null && i.lat !== '' ? '<div class="iv-map" id="ivmap"><div class="tmap-wait">지도를 여는 중…</div></div>' : '<div class="iv-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="지도" src="https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ko&z=15&output=embed"></iframe></div>';
     const kr = isKR(t, i), fromR = fromIt && fromIt.lat != null ? { lat: fromIt.lat, lng: fromIt.lng, name: fromIt.place } : null, nq = i.place || i.title || q;
     const gBtns = '<a class="btn" href="' + esc(dirTo(q, 'walking', from)) + '" target="_blank" rel="noopener">' + eb('🚶', '#DFF5E6') + '걸어서</a>' +
       '<a class="btn" href="' + esc(dirTo(q, 'driving', from)) + '" target="_blank" rel="noopener">' + eb('🚕', '#FFF1C7') + '차·택시</a>';
@@ -1728,7 +1777,13 @@ function itemView(t, i) {
     '<button class="btn" data-act="item-move" data-v="' + esc(i.id) + '">📅 다른 날로</button><button class="btn" data-act="item-copy" data-v="' + esc(i.id) + '">📋 복사</button><button class="btn" data-act="item-share" data-v="' + esc(i.id) + '">↗ 보내기</button></div>' +
     '<div class="muted small">' + (isFixed(i) ? '시간이 정해진 일정이에요(정각·공연·배·비행기) — 「늦어졌어요」로는 안 밀려요. ' : '') + '건너뛴 일정은 지우지 않고 회색으로 남아 동선·예산·「지금 · 다음」에서만 빠져요. 날짜를 옮기거나 지우려면 「고치기」.</div></div>';
   h += '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn" data-act="item-done" data-v="' + esc(i.id) + '">' + ic('check') + (i.done ? '다녀옴 풀기' : '다녀옴') + '</button><button class="btn pri" data-act="item-edit" data-v="' + esc(i.id) + '">' + ic('pen') + '고치기</button></div>';
-  openSheet(h);
+  openSheet(h, async el => {
+    const box = el.querySelector('#ivmap'); if (!box) return;
+    let L; try { L = await leaflet(); } catch (e) { box.innerHTML = '<div class="tmap-wait">인터넷이 연결되면 지도가 보여요</div>'; return; }
+    if (!box.isConnected) return; box.innerHTML = '';
+    const m = L.map(box, { scrollWheelZoom: false }).setView([i.lat, i.lng], 15); baseTiles(L, m);
+    L.marker([i.lat, i.lng], { icon: L.divIcon({ className: 'mpin-w', html: '<span class="mpin city" style="--pc:var(--coral)"></span>', iconSize: [26, 34], iconAnchor: [13, 32] }) }).addTo(m); setTimeout(() => m.invalidateSize(), 350);
+  });
 }
 
 function planTab(t) {
@@ -2121,8 +2176,8 @@ const TK_SUGGEST = { 티켓: ['1일 입장권', '닌텐도 입장권', '푸드 �
 /** 표 색 — 이름으로 (애플 지갑처럼 표마다 색이 달라 한눈에) */
 /* 표 그림(배경) — 팀장님이 만들어 주시면 img/tk-<모양>.webp 로 넣고 여기에 이름을 더함 */
 const TK_ART = ['flight', 'ship', 'rail', 'park', 'tower', 'food', 'show', 'etc']; // 팀장님이 만든 그림 2026-11-26
-const tkColor = (b, lb, tp) => /입국|세관/.test(lb) ? '#1B3FB0' : /닌텐도|nintendo/i.test(lb) ? '#D7262E' : /익스프레스|express/i.test(lb) ? '#6A3FC2' : TK_TPL[tp || tkType(b, { label: lb })].col;
-const tkIcon = (b, lb, tp) => /입국|세관/.test(lb) ? '🛂' : /닌텐도/.test(lb) ? '🍄' : /익스프레스/.test(lb) ? '⚡' : TK_TPL[tp || tkType(b, { label: lb })].ic;
+const tkColor = (b, lb, tp) => /입국|세관/.test(lb) ? '#1B3FB0' : /숙소/.test(lb) ? '#0B7A5B' : /닌텐도|nintendo/i.test(lb) ? '#D7262E' : /익스프레스|express/i.test(lb) ? '#6A3FC2' : TK_TPL[tp || tkType(b, { label: lb })].col;
+const tkIcon = (b, lb, tp) => /입국|세관/.test(lb) ? '🛂' : /숙소/.test(lb) ? '🏨' : /닌텐도/.test(lb) ? '🍄' : /익스프레스/.test(lb) ? '⚡' : TK_TPL[tp || tkType(b, { label: lb })].ic;
 /* 표 모양(틀) — 상황마다 미리 만든 표: 칸 이름표 · 색 · 그림. q.type이 없으면 표 이름·예약 종류로 짐작(tkType) */
 const TK_TPL = {
   flight: { n: '탑승권', ic: '✈️', col: '#F25C05', route: 1, f: [['from', '출발'], ['to', '도착'], ['no', '편명'], ['board', '탑승 시각'], ['gate', '탑승구'], ['seat', '좌석'], ['cls', '등급']] },
@@ -3190,7 +3245,7 @@ function weatherPage(t) {
   if (!wx.some(x => x.d === sel)) sel = t.start;
   UI.wday = sel;
   const cur = w && w.current ? WMO(w.current.weather_code) : null;
-  let h = '<div class="card wx-now"><div class="between"><div><div class="muted">' + esc((I.geo && I.geo.name) || t.place) + ' 지금</div><div class="big-num flex" style="gap:8px">' + (cur ? wxi(w.current.weather_code, 52) + Math.round(w.current.temperature_2m) + '°' : '…') + '</div><div class="muted">' + (cur ? cur[1] : '불러오는 중') + '</div></div>' +
+  let h = '<div class="card wx-now"><div class="between"><div><div class="muted">' + esc((I.geo && I.geo.name) || t.place) + (I.wxAt ? ' · ' + esc(md(ymd(new Date(I.wxAt)))) + '에 받아 둔 날씨' : ' 지금') + '</div><div class="big-num flex" style="gap:8px">' + (cur ? wxi(w.current.weather_code, 52) + Math.round(w.current.temperature_2m) + '°' : '…') + '</div><div class="muted">' + (cur ? cur[1] : '불러오는 중') + '</div></div>' +
     '<div style="text-align:right" class="muted small">' + (I.normal ? '여행 날 평균<br><b class="num" style="font-size:18px;color:var(--ink)">' + I.normal.avgMax + '° / ' + I.normal.avgMin + '°</b><br>지난 ' + I.normal.years + '년 같은 날' : '') + '</div></div></div>';
   h += '<div class="sec"><div class="sec-h"><h3>여행 날마다</h3></div><div class="days">' + wx.map((x, k) => { const ic2 = x.max != null ? wxi(x.code, 40) : '·'; return '<button class="day wxday ' + (x.d === sel ? 'on' : '') + '" data-act="wday" data-v="' + x.d + '"><small>' + (k + 1) + '일째 ' + esc(md(x.d)) + '</small><b>' + ic2 + '</b><span class="num">' + (x.max != null ? x.max + '° / ' + x.min + '°' : '—') + '</span>' + (x.max != null && !x.real ? '<em>평균</em>' : '') + '</button>'; }).join('') + '</div></div>';
   const x = wx.find(y => y.d === sel) || {};
@@ -3213,7 +3268,9 @@ async function ppReveal(id) {
   try { const r = await callP('passReveal', id); REVEAL[id] = r; clearTimeout(ppReveal.t); ppReveal.t = setTimeout(() => { Object.keys(REVEAL).forEach(k => delete REVEAL[k]); if (UI.reveal) { UI.reveal = null; if (route().tab === 'passport') render(); } }, 60000); return r; }
   catch (e) { if (e.code !== 'cancel') toast(e.message); return null; }
 }
-async function loadPassports() { try { PASSPORTS = await call('passList'); } catch (e) { PASSPORTS = PASSPORTS || []; toast('여권 정보를 불러오지 못했어요'); } render(); }
+let PASS_FAIL = 0; // 인터넷이 없을 때 「0 / 4명 등록」으로 보여 지워진 줄 알게 하던 것(2026-12-10)
+async function loadPassports() { try { PASSPORTS = await call('passList'); PASS_FAIL = 0; } catch (e) { PASS_FAIL = Date.now(); } render(); }
+window.addEventListener('online', () => { if (PASS_FAIL) { PASS_FAIL = 0; if (PASSPORTS == null && /passport/.test(location.hash)) setTimeout(render, 1500); } });
 const mask = s => String(s || '').replace(/^(.{4}).*$/, (m, a) => a + '•'.repeat(Math.max(0, s.length - 4)));
 const MONS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const ppDate = d => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) return d || ''; const [y, m, dd] = d.split('-'); return dd + ' ' + Number(m) + '월/' + MONS[Number(m) - 1] + ' ' + y; };
@@ -3223,6 +3280,7 @@ const KR_FLAG = '<svg class="pp-flag" viewBox="-36 -24 72 48" role="img" aria-la
   '<g transform="rotate(-56.3099)"><path stroke="#000" stroke-width="2" d="M-6-25H6M-6-22H6M-6-19H6M-6 25H6M-6 22H6M-6 19H6"/><path stroke="#fff" d="M0 17v10"/><circle fill="#CD2E3A" r="12"/><path fill="#0047A0" d="M0-12A6 6 0 0 0 0 0A6 6 0 0 1 0 12A12 12 0 0 1 0-12Z"/></g>' +
   '<g transform="rotate(-123.6901)"><path stroke="#000" stroke-width="2" d="M-6-25H6M-6-22H6M-6-19H6M-6 25H6M-6 22H6M-6 19H6"/><path stroke="#fff" d="M0-23.5v3M0 17v3.5M0 23.5v3"/></g></svg>';
 function passportPage(t) {
+  if (PASSPORTS == null && Date.now() - PASS_FAIL < 30000) return '<div class="card empty"><b>여권 정보는 인터넷이 있어야 보여요</b><br>안전하게 지키려고 이 휴대폰에는 담지 않고 구글 드라이브에만 둬요. 저장된 정보는 그대로 있어요.<br><button class="btn" style="margin-top:12px" data-act="pass-again">다시 불러오기</button></div>';
   if (PASSPORTS == null) { loadPassports(); return '<div class="card empty">여권 정보를 불러오는 중…</div>'; }
   const mem = (t.members || []);
   const have = mem.filter(n => PASSPORTS.some(x => x.member === n));
@@ -3815,6 +3873,7 @@ document.addEventListener('click', e => {
         (lost && hb ? '<div class="card" style="text-align:center"><small class="muted">泊まっているホテル(숙소)</small><div lang="ja" style="font-size:19px;font-weight:800;margin-top:4px">' + esc(hb.title) + '</div><div lang="ja" style="font-size:17px;margin-top:4px">' + esc(hotelAddr(hb)) + '</div></div>' : '') +
         '<div class="sheet-acts"><button class="btn" data-act="sos-go">‹ 도움 창</button><button class="btn pri" data-act="sheet-close">닫기</button></div>'); },
     offline: () => offlineOpen(),
+    'pass-again': () => { PASS_FAIL = 0; render(); },
     ics: () => icsDownload(t),
     'print-plan': () => printPlan(t),
     'sos-book': () => { closeSheet(); go(tripUrl(t.id, 'book')); setTimeout(() => { const x = document.getElementById('bk_sos'); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70 }); }, 300); },
@@ -3924,9 +3983,10 @@ function linkSheet(title, url) {
 /* ---------- 여행 전 오프라인 준비 (여행 앱 전문가 검토 2026-11-26) — 그림·일본어 소리·지도 라이브러리·티켓 사진을 휴대폰에 받아 둠 ---------- */
 const ASSET_C = 'haha-assets-v1';
 async function offlineStatus() {
-  const st = { files: 0, have: 0, tk: 0, tkAll: 0, persisted: null, quota: '' };
+  const st = { files: 0, have: 0, tk: 0, tkAll: 0, data: false, map: false, persisted: null, quota: '' };
+  st.data = !!OFF_AT || !!(await offGet('data'));
   try { const a = await (await fetch('assets.json', { cache: 'no-store' })).json(); st.files = a.files.length; st.list = a.files; st.bytes = a.bytes; } catch (e) {}
-  try { if (window.caches && st.list) { const c = await caches.open(ASSET_C); const ks = await c.keys(); const set = new Set(ks.map(r => new URL(r.url).pathname.replace(/^.*\/haha-trip\//, '').replace(/^\//, ''))); st.have = st.list.filter(f => set.has(f)).length; } } catch (e) {}
+  try { if (window.caches && st.list) { const c = await caches.open(ASSET_C); const ks = await c.keys(); const set = new Set(ks.map(r => new URL(r.url).pathname.replace(/^.*\/haha-trip\//, '').replace(/^\//, ''))); st.have = st.list.filter(f => set.has(f)).length; st.map = set.has(OFM_F); } } catch (e) {}
   Object.values(D.bookings || {}).forEach(b => { if ((b.date || '9') >= today()) tkList(b).forEach(q => { st.tkAll++; if (tkReady(q)) st.tk++; }); });
   try { st.persisted = navigator.storage && navigator.storage.persisted ? await navigator.storage.persisted() : null; } catch (e) {}
   try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); st.quota = Math.round(e.usage / 1e6) + 'MB 씀 · ' + Math.round(e.quota / 1e6) + 'MB 가능'; } } catch (e) {}
@@ -3934,14 +3994,17 @@ async function offlineStatus() {
 }
 async function offlineOpen() {
   openSheet('<h2>📦 여행 전 오프라인 준비</h2><div class="muted">인터넷이 되면 앱이 <b>저절로</b> 받아 둬요. 일본에서 인터넷이 끊겨도 앱·티켓·그림·일본어 소리가 열려요. 아래 칸이 모두 ✅면 끝이에요.</div><div id="of_st" class="card" style="margin-top:12px">확인 중…</div>' +
-    '<button class="btn big" id="of_go" style="width:100%;margin-top:12px">지금 한 번 더 받기</button><div class="muted small" style="margin-top:10px">동선 지도는 <b>한 번 열어 본 곳만</b> 인터넷 없이 보여요(지도 회사 규칙상 미리 왕창 받지 않아요) — 출발 전에 일정 → 네 날 「이날 동선」을 구역마다 한 번씩 눌러 두세요. 구글 지도 앱에서도 오사카·교토 「오프라인 지도」를 받아 두면 좋아요. 아이폰은 사파리와 「홈 화면 앱」의 저장 칸이 따로라, 여행 중 쓸 홈 화면 앱을 한 번 열어 두면 그 안에도 저절로 받아요.</div>' +
+    '<button class="btn big" id="of_go" style="width:100%;margin-top:12px">지금 한 번 더 받기</button><div class="muted small" style="margin-top:10px">지도는 <b>오사카·교토·간사이공항·인천공항</b> 둘레를 담아 둬요(길 찾기는 인터넷이 있어야 해요 — 구글 지도 앱에서도 오사카·교토 「오프라인 지도」를 받아 두면 좋아요). 새 번역과 여권 번호 보기는 인터넷이 있어야 해요. 아이폰은 사파리와 「홈 화면 앱」의 저장 칸이 따로라, 여행 중 쓸 <b>홈 화면 앱</b>을 와이파이에서 한 번 열어 두세요.</div>' +
     '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>', async el => {
     const paint = st => { const ok = (a, b) => a >= b && b > 0 ? '✅' : '⬜'; el.querySelector('#of_st').innerHTML =
-      '<div class="facts"><div><span>' + ok(st.have, st.files) + ' 그림·소리·지도 파일</span><b class="num">' + st.have + ' / ' + st.files + '</b></div>' +
+      '<div class="facts"><div><span>' + (st.data ? '✅' : '⬜') + ' 여행 자료 (일정·예약·준비물·사진)</span><b>' + (st.data ? '저장됨' : '아직') + '</b></div>' +
+      '<div><span>' + (st.map ? '✅' : '⬜') + ' 오사카·교토 지도</span><b>' + (st.map ? '저장됨' : '아직') + '</b></div>' +
+      '<div><span>' + ok(st.have, st.files) + ' 그림·소리·여행책 파일</span><b class="num">' + st.have + ' / ' + st.files + '</b></div>' +
       '<div><span>' + (st.tkAll ? ok(st.tk, st.tkAll) : '➖') + ' 티켓 (QR·원본)</span><b class="num">' + st.tk + ' / ' + st.tkAll + '</b></div>' +
       '<div><span>' + (st.persisted ? '✅' : '⬜') + ' 휴대폰이 지우지 않게 보호</span><b>' + (st.persisted ? '켜짐' : st.persisted === false ? '꺼짐' : '모름') + '</b></div>' +
       (st.quota ? '<div><span>저장 공간</span><b class="small">' + esc(st.quota) + '</b></div>' : '') + '</div>'; };
     paint(await offlineStatus());
+    offSave(true);
     el.querySelector('#of_go').onclick = async () => {
       const b = el.querySelector('#of_go'); b.disabled = true;
       try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
@@ -3952,12 +4015,19 @@ async function offlineOpen() {
       } catch (e) { bad++; }
       TK_CHECKED.clear(); await tkSync();
       b.disabled = false; b.textContent = bad ? '다시 받아 두기 (' + bad + '개 못 받음)' : '✓ 다 받아 두었어요';
-      if (!bad) { OF_DONE = true; LS.set('offlineAt', Date.now()); } paint(await offlineStatus());
+      LS.set('ofLeft', bad); if (!bad) { OF_DONE = true; LS.set('offlineAt', Date.now()); } ofPaint(); paint(await offlineStatus());
     };
   });
 }
 /** 저절로 오프라인 준비 (팀장님 2026-11-27 「강제로」 — 가족 모두 무제한 요금제): 인터넷이 되면 빠진 파일만 조용히 받아 둠 */
-let OF_BUSY = false, OF_DONE = false;
+let OF_BUSY = false, OF_DONE = false, OF_ST = null;
+/** 오늘 화면 한 줄 — 받는 중이면 얼마나, 다 받았으면 「끝」(해외여행 한 달 앞부터 여행 끝까지) */
+function ofLine(t) {
+  if (t.country === 'KR' || t.end < today() || dayDiff(today(), t.start) > 30) return '';
+  return '<button class="of-line" data-act="offline">' + ofLineIn() + '</button>';
+}
+const ofLineIn = () => OF_ST && OF_ST.all ? '📦 인터넷 없이 쓸 준비 — 받는 중 ' + Math.min(OF_ST.n, OF_ST.all) + ' / ' + OF_ST.all : LS.get('offlineAt', 0) && !LS.get('ofLeft', 0) ? '📦 인터넷이 끊겨도 열려요 ✓' : '📦 인터넷 없이 쓸 준비 하기 ›';
+function ofPaint() { const el = document.querySelector('.of-line'); if (el) el.innerHTML = ofLineIn(); }
 async function offlineAuto() {
   if (OF_BUSY || OF_DONE || !IN() || !window.caches || navigator.onLine === false) return;
   OF_BUSY = true;
@@ -3965,18 +4035,22 @@ async function offlineAuto() {
     const st = await offlineStatus(); if (!st.list || !st.list.length) return;
     const sig = st.list.length + ':' + (st.bytes || 0), c = await caches.open(ASSET_C);
     const ks = await c.keys(), have = new Set(ks.map(r => new URL(r.url).pathname.replace(/^.*\/haha-trip\//, '').replace(/^\//, '')));
-    const need = st.list.filter(f => !have.has(f)), first = !LS.get('offlineAt', 0), loud = first && need.length > 20;
+    // 여행 중(해외 로밍)에는 18MB 지도를 저절로 받지 않음 — 「지금 한 번 더 받기」로만
+    const roam = live('trips').some(t => t.country !== 'KR' && t.start <= today() && today() <= t.end);
+    const need = st.list.filter(f => !have.has(f) && !(roam && f === OFM_F)), first = !LS.get('offlineAt', 0), loud = first && need.length > 20;
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => LS.set('persisted', !!ok)).catch(() => {}); } catch (e) {}
     if (loud) toast('📦 여행 준비물(그림·소리·지도)을 휴대폰에 받아 두는 중이에요');
+    LS.set('ofLeft', need.length); OF_ST = { n: 0, all: need.length }; ofPaint();
     let i = 0, bad = 0;
-    const work = async () => { while (i < need.length && navigator.onLine !== false) { const f = need[i++]; try { const r = await fetch(f, { cache: 'reload' }); if (r.ok) await c.put(f, r); else bad++; } catch (e) { bad++; } } };
+    const work = async () => { while (i < need.length && navigator.onLine !== false) { const f = need[i++]; OF_ST.n++; ofPaint(); try { const r = await fetch(f, { cache: 'reload' }); if (r.ok) await c.put(f, r); else bad++; } catch (e) { bad++; } } };
     await Promise.all([work(), work(), work()]);
     if (i < need.length) bad += need.length - i;
+    LS.set('ofLeft', bad);
     if (need.length) { TK_CHECKED.clear(); await tkSync(); }
     if (!bad) { OF_DONE = true; LS.set('offlineSig', sig); LS.set('offlineAt', Date.now()); if (loud) toast('✓ 오프라인 준비 끝 — 인터넷이 끊겨도 앱·티켓이 열려요'); }
-  } catch (e) {} finally { OF_BUSY = false; }
+  } catch (e) {} finally { OF_BUSY = false; OF_ST = null; ofPaint(); }
 }
-setTimeout(offlineAuto, 6000);
+setTimeout(offlineAuto, 2500);
 setInterval(offlineAuto, 10 * 60000);
 window.addEventListener('online', () => setTimeout(offlineAuto, 3000));
 /* ---------- 늦어졌어요 — 남은 일정 한꺼번에 미루기 (팀장님 2026-11-27 「스케줄을 놓치거나 변경되었을 때는?」) ----------
@@ -4446,6 +4520,10 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '9.9', d: '2026-12-10', title: '인터넷이 없어도 모두 열려요', items: [
+    ['folder', 'var(--mint)', '앱을 열면 저절로 저장', '일정·예약·사진·티켓·여행책·일본어 소리를 앱을 여는 순간 휴대폰에 담아 둬요. 오늘 화면에 「인터넷이 끊겨도 열려요 ✓」가 보이면 끝이에요.'],
+    ['globe', 'var(--sky)', '지도도 인터넷 없이', '오사카·교토·공항 둘레 지도를 통째로 담아 둬요. 우리 동선과 핀이 인터넷 없이도 보여요(한 번 18MB쯤 받아요).'],
+    ['bulb', 'var(--sun)', '출발 전에 한 번만', '가족 모두 집 와이파이에서 「홈 화면 앱」을 한 번씩 열어 두세요.']] },
   { v: '9.8', d: '2026-12-10', title: '앱 안에서 무엇이든 찾아요', items: [
     ['find', 'var(--sky)', '돋보기를 눌러 찾기', '화면 위 돋보기를 누르고 적으면 일정·예약·준비물·경비·일기·여행책까지 한 번에 찾아요.'],
     ['bulb', 'var(--sun)', '조금 틀려도 괜찮아요', '「도돈보리」라고 적어도 도톤보리를, 「지하철」이라고 적으면 전철까지 찾아요. 첫소리만(ㅎㅈㅅ) 적어도 돼요.'],
@@ -4581,7 +4659,7 @@ const NEWS = [
     ['ticket', 'var(--coral)', 'USJ 12/30 세부 일정', '오픈런 → 닌텐도(동키콩·마리오 카트) → 바우처 간식 → 죠스·플라잉 다이너소어 → 워터월드 → 해리포터(랠리·금지된 여행·점심·마법 생물) → 16시 닌텐도 다시 → 나이트 쇼. 싱글라이더 되는 곳도 적었어요.'],
     ['sos', 'var(--warn)', '택시는 꼭 필요할 때만', '새벽 어두운 길(숙소 → 신이마미야), 한밤 귀가(스파월드 → 숙소), 기요미즈 오르막 세 번만 타요. 넷이 한 대면 전철값과 비슷해요.']] },
   { v: '6.4', d: '2026-11-27', title: '오프라인 준비가 저절로 돼요', items: [
-    ['folder', 'var(--mint)', '저절로 받아 두기', '앱을 열고 인터넷이 되면 그림·일본어 소리·지도·티켓을 저절로 휴대폰에 받아 둬요. 따로 누르지 않아도 돼요. 설정 → 「여행 전 오프라인 준비」에서 ✅로 확인할 수 있어요.'],
+    ['folder', 'var(--mint)', '저절로 받아 두기', '앱을 열고 인터넷이 되면 일정·사진·그림·일본어 소리·여행책·티켓·오사카 지도를 저절로 휴대폰에 받아 둬요. 따로 누르지 않아도 돼요. 설정 → 「여행 전 오프라인 준비」에서 ✅로 확인할 수 있어요.'],
     ['sos', 'var(--coral)', '택시 카드에 일본어 주소', '숙소 주소를 일본어(大阪市西成区花園南1丁目10-4)로 넣었어요. 「택시에 숙소 주소 보여 주기」를 기사님께 그대로 보여 드리면 돼요.'],
     ['ticket', 'var(--sky)', 'USJ 오픈런', '12/30 USJ는 공식 8시 개장이지만 연말엔 7:15~7:45쯤 일찍 열려요. 새벽 5:45에 숙소를 나서 6:30에 입구에 서도록 아침 일정을 앞당겼어요.']] },
   { v: '6.3', d: '2026-11-26', title: '여섯 전문가 점검을 반영했어요', items: [
