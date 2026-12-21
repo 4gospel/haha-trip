@@ -374,7 +374,7 @@ function wipeDevice(msg) {
   try { Object.keys(localStorage).filter(k => k.startsWith('haha.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
   try { indexedDB.deleteDatabase('haha-tk'); } catch (e) {}
   clearTimeout(OFF_T); try { indexedDB.deleteDatabase('haha-off'); } catch (e) {}
-  try { window.caches && caches.delete('haha-tiles-v1'); } catch (e) {} // 지도 조각(어디를 봤는지)도
+  try { window.caches && ['haha-tiles-v1', 'haha-tiles-v2'].forEach(k => caches.delete(k)); } catch (e) {} // 지도 조각(어디를 봤는지)도
   TK_HAVE.clear(); D = empty(); Q = []; try { closeSheet(); } catch (e) {}
   toast(msg || '이 기기에서 나갔어요'); setTimeout(() => location.replace(location.pathname), 1600);
 }
@@ -982,8 +982,10 @@ async function ofMapAdd(map) {
   if (map._of) return; map._of = true;
   try { const src = await ofMap(); if (!map.getContainer().isConnected) return; window.protomapsL.leafletLayer({ url: src, flavor: 'light', lang: 'ko', maxDataZoom: 14, maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map).setZIndex(0); } catch (e) { map._of = false; }
 }
+/* OSM은 어느 누리집에서 부르는지(Referer) 없으면 「Access blocked」 그림을 줌(2026-12-21) — 앱 전체는 no-referrer 그대로, 지도 조각만 우리 누리집 첫머리(https://4gospel.github.io/)를 알림 */
+try { window.caches && caches.delete('haha-tiles-v1'); } catch (e) {} // 막힘 그림이 담긴 옛 보관함
 function baseTiles(L, map) {
-  const tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: 'anonymous', zIndex: 1 });
+  const tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: 'anonymous', referrerPolicy: 'strict-origin-when-cross-origin', zIndex: 1 });
   tl.on('tileerror', () => ofMapAdd(map)); tl.addTo(map); if (navigator.onLine === false) ofMapAdd(map);
 }
 function mapHtml(tid) {
@@ -4532,6 +4534,8 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.2', d: '2026-12-21', title: '지도가 다시 잘 보여요', items: [
+    ['globe', 'var(--sky)', '막혔던 지도를 고쳤어요', '지도 자리에 영어로 「Access blocked」라고 나오던 것을 고쳤어요. 앞으로 또 막히면 기기에 받아 둔 지도가 대신 나와요.']] },
   { v: '10.1', d: '2026-12-10', title: 'PC·펼친 폴드 화면을 새로 짰어요', items: [
     ['route', 'var(--sky)', '큰 화면에서 시원하게', '예약 모두·지갑·일정·준비물·경비까지 큰 화면에 맞게 다시 놓았어요. 일정은 왼쪽에 하루 일정, 오른쪽에 지도가 나란히 보여요.'],
     ['ticket', 'var(--coral)', '티켓에 쓰는 곳이 보여요', '탑승권은 「인천 → 간사이」, 승선권은 「도톤보리 선착장」처럼 티켓 이름 아래에 어디서 쓰는지 적어 두었어요.']] },
