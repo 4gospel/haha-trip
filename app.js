@@ -1479,7 +1479,7 @@ function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
     '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + tlPts(i) + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
-    '<div class="meta">' + tkBadge(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)" title="1인 ' + comma(i.cost) + unit(t.cur) + '">' + ((t.members || []).length || 1) + '명 ' + comma(i.cost * ((t.members || []).length || 1)) + unit(t.cur) + '</span>' : '') + // 가족 합계로(팀장님 2026-12-07 「n분으로 하지 말고」)
+    '<div class="meta">' + tkBadge(i) + menuChip(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)" title="1인 ' + comma(i.cost) + unit(t.cur) + '">' + ((t.members || []).length || 1) + '명 ' + comma(i.cost * ((t.members || []).length || 1)) + unit(t.cur) + '</span>' : '') + // 가족 합계로(팀장님 2026-12-07 「n분으로 하지 말고」)
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
     '<button class="chk ' + (i.done ? 'on' : '') + '" data-act="item-done" data-v="' + esc(i.id) + '" aria-label="다녀옴 표시">' + (i.done ? ic('check') : '') + '</button></div>';
@@ -1786,6 +1786,32 @@ function ivPhrases(i) {
 }
 /** 같은 날 바로 다음 일정(시간 있는 것, 건너뛴 것 빼고) */
 function swapNext(t, i) { if (isFixed(i)) return null; const n = live('items', t.id).filter(x => x.date === i.date && x.id !== i.id && !x.skip && x.time && x.time >= i.time).sort(byTime)[0]; return n && !isFixed(n) ? n : null; } // 시간이 정해진 일정과는 바꾸지 않음
+/* ---------- 메뉴와 주문 — 식당 일정의 menu 칸(2026-12-23 팀장님 「후쿠타로 메뉴와 주문 조언을 눌러서 볼 수 있게」) ----------
+   i.menu = { intro, how:[줄], tip:[줄], say:[[일본어, 읽기, 뜻]], src, at, list:[[묶음, [{k:뜻, ja, rd:읽기, d:설명, p:엔, star:꼬리표, q:권하는 개수}]]] } — 다른 식당도 이 칸만 채우면 됨. 고른 개수는 이 기기에만 */
+const menuAll = i => ((i.menu && i.menu.list) || []).flatMap(g => g[1]);
+const menuCnt = i => { const sv = LS.get('menu.' + i.id, null), o = {}; menuAll(i).forEach(m => { const n = sv ? sv[m.ja] : m.q; if (n) o[m.ja] = n; }); return o; };
+const JA_N = ['', '一つ', '二つ', '三つ', '四つ', '五つ', '六つ', '七つ', '八つ', '九つ'], KO_N = ['', '히토츠', '후타츠', '밋츠', '욧츠', '이츠츠', '뭇츠', '나나츠', '얏츠', '코코노츠'];
+const menuChip = i => i.menu && i.menu.list && !i.done ? '<span class="tag menu-chip" role="button" tabindex="0" data-act="menu-open" data-v="' + esc(i.id) + '">🍽️ 메뉴·주문</span>' : '';
+function menuSum(t, i) { const c = menuCnt(i), l = menuAll(i).filter(m => c[m.ja]), n = l.reduce((a, m) => a + c[m.ja], 0), y = l.reduce((a, m) => a + c[m.ja] * m.p, 0), k = (t.members || []).length || 1;
+  return n ? '<b class="num">' + n + '개 · ' + comma(y) + unit(t.cur) + '</b><small>약 ' + manWon(toWon(t, y)) + (k > 1 ? ' · 한 사람 ' + comma(y / k) + unit(t.cur) : '') + '</small>' : '<b>아직 고르지 않았어요</b><small>＋를 눌러 담아요</small>'; }
+function menuOpen(t, i) {
+  const M = i && i.menu; if (!M || !M.list) return; const c = menuCnt(i);
+  openSheet('<h2>🍽️ ' + esc(i.pin || planName(i)) + ' — 메뉴와 주문</h2>' + (M.intro ? '<p class="mn-intro">' + esc(M.intro) + '</p>' : '') +
+    ((M.how || []).length ? '<div class="mn-how"><b>주문은 이렇게</b><ol>' + M.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '') +
+    '<div class="mn-h"><b>메뉴 고르기</b><small>권하는 조합을 미리 담아 두었어요. ＋－로 바꿔요</small></div>' +
+    M.list.map(([g, l]) => '<div class="mn-g"><b>' + esc(g) + '</b>' + l.map(m => '<div class="mn-row' + (c[m.ja] ? ' on' : '') + '" data-ja="' + esc(m.ja) + '"><div class="mn-t"><b>' + esc(m.k) + (m.star ? ' <span class="mn-star">' + esc(m.star) + '</span>' : '') + '</b>' + (m.d ? '<small>' + esc(m.d) + '</small>' : '') + '<span lang="ja">' + esc(m.ja) + '</span><em class="num">' + comma(m.p) + unit(t.cur) + ' <small>약 ' + comma(Math.round(toWon(t, m.p) / 100) * 100) + '원</small></em></div>' +
+      '<div class="mn-n"><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="-1" aria-label="' + esc(m.k) + ' 하나 빼기">−</button><b class="num" aria-live="polite">' + (c[m.ja] || 0) + '</b><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="1" aria-label="' + esc(m.k) + ' 하나 더">＋</button></div></div>').join('') + '</div>').join('') +
+    ((M.tip || []).length ? '<div class="iv-sec iv-pts tip"><b>' + ic('bulb') + '알아 두면 좋아요</b><div>' + ptsHtml(M.tip, t.country) + '</div></div>' : '') +
+    ((M.say || []).length ? '<div class="iv-sec iv-say"><b>🗣️ 가게에서 쓸 말 <small class="muted">' + sayHint + '</small></b>' + sayChips(M.say) + '</div>' : '') +
+    (M.src ? '<p class="muted small">메뉴·값은 <a href="' + esc(M.src) + '" target="_blank" rel="noopener">가게 공식 메뉴판</a>' + (M.at ? '(' + esc(md(M.at)) + ' 확인)' : '') + ' — 가게에서 달라질 수 있어요</p>' : '') +
+    '<div class="mn-bar"><div class="mn-sum">' + menuSum(t, i) + '</div><button class="btn pri" data-act="menu-show" data-v="' + esc(i.id) + '">주문 보여 주기</button></div>');
+}
+function menuShow(t, i) {
+  const c = menuCnt(i), l = menuAll(i).filter(m => c[m.ja]); if (!l.length) return toast('메뉴를 하나 이상 담아 주세요');
+  const say = l.map(m => m.ja.replace(/（.*?）/g, '') + 'を' + (JA_N[c[m.ja]] || c[m.ja] + 'つ')).join('、') + '、お願いします', rd = l.map(m => m.rd + '오 ' + (KO_N[c[m.ja]] || c[m.ja])).join(', ') + ', 오네가이시마스';
+  openSheet('<div class="mn-order"><div class="mn-oh" lang="ja">注文をお願いします</div><small>주문할게요 — 점원에게 이 화면을 보여 주세요</small><ul>' + l.map(m => '<li><span lang="ja">' + esc(m.ja) + '</span><b class="num">× ' + c[m.ja] + '</b><small>' + esc(m.k) + '</small></li>').join('') + '</ul></div><div class="mn-rd"><b>소리 내어 읽으면</b>' + esc(rd) + '</div>' +
+    '<div class="sheet-acts"><button class="btn" data-act="menu-open" data-v="' + esc(i.id) + '">‹ 메뉴</button><button class="btn" data-act="ph-say" data-v="' + esc(say) + '" data-l="ja-JP">' + ic('speaker') + '듣기</button><button class="btn pri" data-act="sheet-close">닫기</button></div>');
+}
 function itemView(t, i) {
   if (!i) return;
   const [icn, col] = itemIcon(i);
@@ -1800,6 +1826,7 @@ function itemView(t, i) {
   let h = '<div class="iv-head" style="--cc:' + col + '">' + itPic(icn, col) + '<div><div class="iv-when num">' + esc(i.date ? md(i.date) : '날짜 미정') + (i.time ? ' · ' + esc(i.time) : '') + ' · <span class="tag">' + esc(i.cat || '기타') + '</span></div><h2>' + esc(i.title) + '</h2>' + (i.done ? '<span class="pill" style="--cc:var(--ok)">✓ 다녀옴</span>' : '') + '</div></div>';
   const hol = c && c.n === '일본' && /-12-3[01]$|-01-0[1-3]$/.test(i.date || '') && !/이동|숙소/.test(i.cat || '') && i.zone !== 'USJ'; // USJ 안은 파크 영업시간을 따로 확인해 둠(구글 지도 영업시간 안내 필요 없음)
   if (hol) h += '<div class="iv-hol">🎍 ' + (/-12-31$/.test(i.date) ? '그믐날' : /-12-30$/.test(i.date) ? '연말' : '설 연휴') + '이라 여는 시간이 평소와 달라요. 가기 전에 구글 지도의 「영업시간」을 꼭 확인해요.</div>';
+  if (i.menu && i.menu.list) h += '<button class="mn-open" data-act="menu-open" data-v="' + esc(i.id) + '"><i>🍽️</i><span><b>메뉴와 주문 도움</b><small>무엇을 시킬지 고르고, 일본어로 보여 줘요</small></span><em>›</em></button>';
   if (i.late) h += '<div class="iv-late"><b>⏰ 늦었다면</b>' + ptsHtml(ptsOf(i.late), t.country) + '</div>';
   if (tfOn(t) && /면세/.test(i.title || '')) h += '<button class="btn pri wide" style="margin:10px 0" data-act="refund-open">🧾 면세 환급 화면 열기 (' + tfList(t).length + '건)</button>';
   if (i.tk && D.bookings[i.tk.b] && tkList(D.bookings[i.tk.b]).some(q => tkLabel(D.bookings[i.tk.b], q) === i.tk.label)) { const tb = D.bookings[i.tk.b], col = tkColor(tb, i.tk.label);
@@ -3862,6 +3889,10 @@ document.addEventListener('click', e => {
     'tr-say': () => { const S = trState(), L = trLang(t); speak(S.out, S.dir === 'ko' ? L[2] : KO[2]); },
     'tr-sayq': () => speak(v, 'ja-JP'),
     'say-big': () => sayBig(el),
+    'menu-open': () => menuOpen(t, D.items[v]),
+    'menu-show': () => menuShow(t, D.items[v]),
+    'menu-n': () => { const i = D.items[v]; if (!i) return; const c = menuCnt(i), j = el.dataset.j, n = Math.max(0, Math.min(9, (c[j] || 0) + Number(el.dataset.d))); c[j] = n; LS.set('menu.' + i.id, c);
+      const r = el.closest('.mn-row'); r.classList.toggle('on', n > 0); r.querySelector('.mn-n b').textContent = n; const q = $('#sheet .mn-sum'); if (q) q.innerHTML = menuSum(t, i); },
     'ja-show': () => { const i = D.items[v]; if (!i || !i.ja) return; const ask = i.ja + 'はどこですか？';
       openSheet('<div class="tr-show" lang="ja">' + esc(ask) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(i.pin || planName(i)) + ' 어디예요?</div>' + (i.addr ? '<div class="card" style="text-align:center"><small class="muted">주소</small><div lang="ja" style="font-size:18px;font-weight:700;margin-top:4px">' + esc(i.addr) + '</div></div>' : '') +
         '<div class="sheet-acts"><button class="btn" data-act="item-view" data-v="' + esc(i.id) + '">‹ 일정</button><button class="btn" data-act="ph-say" data-v="' + esc(ask) + '" data-l="ja-JP">' + ic('speaker') + '듣기</button><button class="btn pri" data-act="sheet-close">닫기</button></div>'); },
@@ -4617,6 +4648,8 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.4', d: '2026-12-23', title: '메뉴를 고르고 일본어로 주문해요', items: [
+    ['food', 'var(--coral)', '후쿠타로 메뉴와 주문 도움', '12월 30일 저녁 후쿠타로 일정에서 「메뉴·주문」을 누르면 메뉴 설명과 값이 우리말로 나와요. 먹을 것을 담으면 네 명 값이 저절로 계산되고, 「주문 보여 주기」를 누르면 일본어 주문이 크게 떠서 점원에게 보여 주면 돼요.']] },
   { v: '10.3', d: '2026-12-23', title: '일본어를 몰라도 편하게', items: [
     ['speaker', 'var(--coral)', '누르면 크게 보여 줘요', '일정마다 거기서 쓸 말을 골라 두었어요. 누르면 소리가 나고 일본어가 크게 떠요. 말하기 어려우면 화면을 그대로 보여 주세요. 번역기 아래 「바로 쓰는 말」·「표지판 읽기」도 인터넷 없이 돼요.'],
     ['route', 'var(--sky)', '전광판과 똑같은 역 이름', '전철 길에 역 이름을 일본어와 역 번호로 나란히 적고, 어느 쪽 열차인지, ICOCA로 찍어야 하는 노선인지 알려 드려요.'],

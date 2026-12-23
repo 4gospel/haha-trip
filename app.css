@@ -2289,3 +2289,36 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 :root[data-theme="dark"] .tl-more,:root[data-theme="dark"] .pt-more>summary,:root[data-theme="dark"] .iv-late>b,:root[data-theme="dark"] .say-big .sb-rd,:root[data-theme="dark"] .nc-late{color:#FFA98A}
 .sign-h{font-size:16px;font-weight:800;margin:16px 2px 8px}
 .say-big .sb-ja,.tr-show[lang="ja"]{word-break:auto-phrase;text-wrap:balance}
+
+/* ===== 2026-12-23 메뉴와 주문 ===== */
+.menu-chip{--cc:var(--coral);font-weight:700;cursor:pointer}
+.mn-open{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:60px;padding:10px 14px;margin:0 0 12px;border-radius:16px;background:color-mix(in srgb,var(--coral) 13%,var(--card));box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--coral) 45%,transparent)}
+.mn-open i{font-style:normal;font-size:24px}.mn-open span{flex:1;min-width:0}.mn-open b{display:block;font-size:16px}.mn-open small{color:var(--soft);font-size:13.5px}.mn-open em{font-style:normal;font-size:22px;color:var(--soft)}
+.mn-intro{font-size:15px;line-height:1.55;margin:4px 0 12px}
+.mn-how{background:var(--fill);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.mn-how ol{margin:6px 0 0;padding-left:20px;font-size:15px;line-height:1.5}.mn-how li+li{margin-top:4px}
+.mn-h{margin:4px 2px 6px}.mn-h b{font-size:17px}.mn-h small{display:block;color:var(--soft);font-size:13.5px}
+.mn-g{margin-bottom:14px}.mn-g>b{display:block;font-size:14px;color:var(--soft);margin:10px 2px 2px}
+.mn-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 10px;border-top:1px solid var(--line)}
+.mn-row.on{background:color-mix(in srgb,var(--coral) 9%,transparent);border-radius:12px}
+.mn-t b{font-size:16px}.mn-t>small{display:block;color:var(--soft);font-size:13.5px;line-height:1.4}
+.mn-t>span[lang]{display:block;font-size:14.5px;font-weight:600;margin-top:2px}
+.mn-t em{font-style:normal;font-weight:800;font-size:15px}.mn-t em small{color:var(--soft);font-weight:600;font-size:13px}
+.mn-star{display:inline-block;font-size:12.5px;font-weight:800;color:var(--coral-ink,#C2410C);background:color-mix(in srgb,var(--coral) 16%,var(--card));border-radius:99px;padding:1px 8px;vertical-align:1px}
+.mn-n{display:flex;align-items:center;gap:2px}
+.mn-n button{width:44px;height:44px;border-radius:50%;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);font-size:20px;font-weight:700}
+.mn-n button:active{transform:scale(.94)}
+.mn-n b{min-width:24px;text-align:center;font-size:18px}
+.mn-bar{position:sticky;bottom:0;z-index:4;display:flex;align-items:center;gap:10px;margin:14px -4px 0;padding:10px 12px;border-radius:18px;background:var(--card);box-shadow:0 -6px 22px rgba(20,24,40,.14),inset 0 0 0 1px var(--line)}
+.mn-sum{flex:1;min-width:0}.mn-sum b{display:block;font-size:16px}.mn-sum small{color:var(--soft);font-size:13px}
+.mn-bar .btn{white-space:nowrap}
+.mn-order{text-align:center}.mn-oh{font-size:clamp(22px,6.4vw,30px);font-weight:800}
+.mn-order>small{color:var(--soft);font-size:14px}
+.mn-order ul{list-style:none;margin:14px 0 0;padding:0;text-align:left}
+.mn-order li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline;padding:11px 4px;border-top:1.5px solid var(--line)}
+.mn-order li span{font-size:clamp(21px,6vw,28px);font-weight:800;line-height:1.3;word-break:auto-phrase}
+.mn-order li b{font-size:clamp(23px,6.4vw,30px)}
+.mn-order li small{grid-column:1/-1;color:var(--soft);font-size:14px}
+.mn-rd{background:var(--fill);border-radius:14px;padding:11px 14px;margin:12px 0;font-size:15px;line-height:1.55}.mn-rd b{display:block;font-size:13px;color:var(--soft)}
+:root[data-theme="dark"] .mn-star{color:#FFA98A}
+body.sheet-open:has(.snav) .toast{bottom:auto} /* PC에서 창이 열린 동안 알림 띠가 위아래로 늘어나던 것(2026-12-23) */
