@@ -1209,7 +1209,7 @@ function todayTab(t) {
   const c = countryOf(t);
   let h = '<div class="greet">' + nightArt() + greeting() + ' · <b>' + (ph === 'before' ? esc(t.place.split('·')[0].replace(/^일본\s*/, '').trim() || t.title) + '까지 ' + dayDiff(t0, t.start) + '일' : ph === 'after' ? '즐거운 추억이 됐어요' : '여행 ' + (dayDiff(t.start, t0) + 1) + '일째') + '</b></div>';
   h += heroCard(t, ph === 'before' ? '' : 'mini');
-  h += ofLine(t);
+  if (!(/first|during|last/.test(ph) && LS.get('offlineAt', 0) && !LS.get('ofLeft', 0))) h += ofLine(t); // 여행 중엔 준비가 끝났으면 감춤
   h += newYearCard(today(), t);
   h += flightEveCard(t, t0);
   if (thm() >= '20:00' && !live('notes', t.id).some(n => (n.date || '') === t0 && (n.by === ME || n.owner === ME))) h += '<div class="sec"><button class="alert" style="--cc:var(--pink)" data-act="note-new">' + ib('pen', 'var(--pink)') + '<span><b>📔 오늘 하루 한 줄 남기기</b><span>가장 좋았던 것 하나 · 사진 한 장 — 나중에 「추억」에서 다시 봐요</span></span></button></div>'; // 밤 8시부터, 오늘 일기가 아직 없을 때
@@ -1227,7 +1227,7 @@ function todayTab(t) {
     const leftTx = left === 0 ? '곧' : left != null && left > 0 ? (left >= 60 ? Math.floor(left / 60) + '시간' + (left % 60 ? ' ' + left % 60 + '분' : '') : left + '분') + ' 뒤' : '';
     // 지금·다음 = 「도움이 필요해요」·「먼저 챙길 것」과 같은 유리 카드 한 장(팀장님 2026-11-27)
     const nxGo = nx && nx.place ? (u => '<a class="btn pri nc-go" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + ic('route') + '다음 「' + esc(nx.pin || planName(nx)) + '」까지 길찾기</a>')(goTo(t, nx.place, nx)) + (drives(t, nx) ? kkBtn(nx, nx.place, 'nc-kk') : '') : ''; // 운전 여행이면 카카오내비도
-    const nowLine = (cur || nx) ? '<div class="now-card">' + (cur ? '<div class="nc-row"><span class="nc-ic now">' + ic('walk') + '</span><span class="nc-tx"><small>지금</small><b>' + esc(cur.title) + '</b></span></div>' : '') + (nx ? '<div class="nc-row"><span class="nc-ic next">' + ic('pin') + '</span><span class="nc-tx"><small>다음 · <span class="num">' + esc(nx.time || '') + '</span></small><b>' + esc(nx.title) + '</b></span>' + (leftTx ? '<em class="nc-left">' + leftTx + '</em>' : '') + '</div>' : '') + nxGo + '</div>' : '';
+    const nowLine = (cur || nx) ? '<div class="now-card">' + (cur ? '<div class="nc-row"><span class="nc-ic now">' + ic('walk') + '</span><span class="nc-tx"><small>지금</small><b>' + esc(cur.title) + '</b></span></div>' : '') + (nx ? '<div class="nc-row"><span class="nc-ic next">' + ic('pin') + '</span><span class="nc-tx"><small>다음 · <span class="num">' + esc(nx.time || '') + '</span></small><b>' + esc(nx.title) + '</b>' + (nx.ja ? '<span class="nc-ja" lang="ja">' + esc(nx.ja) + '</span>' : '') + (nx.late ? '<span class="nc-late">⏰ ' + esc(ptsOf(nx.late)[0]) + '</span>' : '') + '</span>' + (leftTx ? '<em class="nc-left">' + leftTx + '</em>' : '') + '</div>' : '') + nxGo + '</div>' : '';
     h += '<div class="sec now-sec"><div class="sec-h"><h3 class="ih"><img class="h-art" src="img/clock.webp" alt="">지금 · 다음 일정</h3><span class="flex" style="gap:10px"><button class="linkbtn" data-act="late">⏱ 늦어졌어요</button><button class="linkbtn" data-act="tab" data-v="plan">오늘 전체</button></span></div>' +
       nowLine + (show.length ? tlList(t, show, true) : '<div class="card empty"><div class="art">🎉</div><b>오늘 일정을 다 마쳤어요</b></div>') + '</div>';
     if (tfOn(t) && t0 === t.end) { const tfl = tfList(t).filter(s => (s.tfSt || 'buy') === 'buy'); if (tfl.length) h += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="refund-open">' + ib('receipt', 'var(--coral)') + '<span><b>🧾 면세 환급 ' + tfl.length + '건 — 짐 부치기 전에 세관 확인</b><small>공항 체크인 로비 키오스크에 여권 · 산 물건은 기내 가방에 · 약 ' + comma(tfl.reduce((q, s) => q + tfTax(t, s), 0)) + '엔</small></span></button></div>'; } // 출국 날 알림(2026-12-07)
@@ -1357,11 +1357,57 @@ function goUrl(i) {
   }
   return 'https://www.google.com/maps/dir/' + encodeURIComponent(g.from) + '/' + encodeURIComponent(g.to) + data + '?hl=ko';
 }
+/* 전철 단계의 일본어 — 전광판·역 이름표와 맞춰 보게(2026-12-23, 일본어를 모르는 가족 눈높이). 역·노선 글자는 guide.js STN·LINE·TOWARD */
+const stnBase = n => String(n || '').replace(/역$/, '').trim();
+function railJa(x) {
+  const G = window.GUIDE || {}, L = (G.LINE || []).find(l => l[0].test(x.l || '')); if (!L) return null;
+  const f = stnBase(x.f), to = stnBase(x.to), S = G.STN || {}, code = a => a && (a.slice(1).find(c => c.replace(/\d+$/, '') === L[2]) || ''), one = n => S[n] ? { ja: S[n][0], no: code(S[n]) } : null;
+  return { line: L[1], col: L[3], tap: !!L[4], f: one(f), to: one(to), dir: (G.TOWARD || {})[L[2] + '|' + f + '>' + to] || '' };
+}
+const stnHtml = (n, j) => '<span class="stn"><b>' + esc(stnBase(n)) + '</b>' + (j ? '<span lang="ja">' + esc(j.ja) + '</span>' + (j.no ? '<i class="num">' + esc(j.no) + '</i>' : '') : '') + '</span>';
 function goHtml(i) {
   const g = i.go; if (!g || !g.s) return '';
-  const st = (g.steps || []).map(x => '<li>' + (x.m === 'walk' ? '🚶 걸어서 ' + x.min + '분' + (x.to ? ' → ' + esc(x.to) : '') : (x.m === 'bus' ? '🚌 ' : '🚃 ') + '<b class="num">' + esc(x.d || '') + '</b> ' + esc(x.l || '') + ' <span class="muted">' + esc(x.f || '') + ' → ' + esc(x.to || '') + '</span> <b class="num">' + esc(x.a || '') + '</b>' + (x.n ? ' <span class="muted small">(' + x.n + '정거장)</span>' : '')) + '</li>').join('');
-  return '<div class="iv-sec iv-go-sec"><b>' + ic('route') + '여기까지 가는 길</b><div class="goline big">' + (GO_IC[g.t] || '➜') + ' ' + esc(g.s) + '</div>' + (st ? '<ol class="gosteps">' + st + '</ol>' : '') +
+  const rails = (g.steps || []).filter(x => x.m !== 'walk'), noTap = rails.some(x => { const j = railJa(x); return j && !j.tap; });
+  const st = (g.steps || []).map(x => {
+    if (x.m === 'walk') return '<li class="gs-walk">🚶 걸어서 ' + x.min + '분' + (x.to ? ' → ' + esc(x.to) : '') + '</li>';
+    const j = railJa(x);
+    return '<li class="gs-rail" style="--lc:' + (j ? j.col : 'var(--sky)') + '"><div class="gs-line"><b>' + (x.m === 'bus' ? '🚌 ' : '') + esc(x.l || '') + '</b>' + (j ? '<span lang="ja">' + esc(j.line) + '</span>' : '') + (x.n ? '<small>' + x.n + '정거장</small>' : '') + '</div>' +
+      '<div class="gs-row"><em class="num">' + esc(x.d || '') + '</em>' + stnHtml(x.f, j && j.f) + '<small>타기</small></div>' + (j && j.dir ? '<div class="gs-dir">전광판에서 <b lang="ja">' + esc(j.dir) + '</b> 쪽을 찾아요</div>' : '') +
+      '<div class="gs-row"><em class="num">' + esc(x.a || '') + '</em>' + stnHtml(x.to, j && j.to) + '<small>내리기</small></div></li>';
+  }).join('');
+  return '<div class="iv-sec iv-go-sec"><b>' + ic('route') + '여기까지 가는 길</b>' + (st ? '<ol class="gosteps">' + st + '</ol>' + (noTap ? '<div class="gs-card">💳 이 길은 트래블카드 터치가 안 되는 노선이 있어요 — <b>ICOCA</b>로 찍어요</div>' : '') : '<div class="goline big">' + (GO_IC[g.t] || '➜') + ' ' + esc(g.s) + '</div>') +
     (g.note ? '<div class="muted small">' + esc(g.note) + '</div>' : '') + (goUrl(i) ? '<a class="btn" href="' + esc(goUrl(i)) + '" target="_blank" rel="noopener">' + ic(g.t === 'walk' ? 'walk' : 'route') + '구글 지도에서 ' + (g.t === 'walk' ? '걷는 길' : '이 시각 경로') + ' 보기</a>' : '') + '</div>';
+}
+/* 긴 메모·팁을 한 줄씩 — 「 · 」와 문장 끝에서 나눔(괄호·따옴표 안은 그대로). 저장 글은 그대로 둠 */
+function ptsOf(text) {
+  const src = String(text || '').trim(); if (src.length < 50) return src ? [src] : [];
+  const out = []; let cur = '', dep = 0; const C = [...src];
+  const push = () => { const v = cur.trim().replace(/^·\s*/, ''); if (v) { if (out.length && ([...v].length < 7 || [...out[out.length - 1]].length < 7)) out[out.length - 1] += ' · ' + v; else out.push(v); } cur = ''; };
+  for (let k = 0; k < C.length; k++) {
+    const ch = C[k];
+    if ('(「『['.includes(ch)) dep++; else if (')」』]'.includes(ch)) dep = Math.max(0, dep - 1);
+    if (ch === '\n') { push(); continue; }
+    if (!dep && ch === '·' && C[k - 1] === ' ' && C[k + 1] === ' ') { push(); continue; }
+    cur += ch;
+    if (!dep && ch === '.' && (C[k + 1] === ' ' || C[k + 1] === '\n') && /[가-힣)」]/.test(C[k - 1] || '')) push();
+  }
+  push(); return out;
+}
+const ptsHtml = (l, cc) => l.map(x => '<span class="pt">' + telLinkify(esc(x), cc) + '</span>').join('');
+/* 누르면 소리 + 크게 — 일본어를 말하기 어려우면 화면을 그대로 보여 주면 돼요 */
+const sayHint = '누르면 소리가 나고 크게 보여요';
+function sayChips(list) { return '<div class="saybox"><div class="say-chips">' + list.map(q => '<button class="say-chip" data-act="say-big" data-v="' + esc(q[0]) + '" data-r="' + esc(q[1]) + '" data-k="' + esc(q[2]) + '"><b>' + esc(q[2]) + '</b><small>' + esc(q[1]) + '</small></button>').join('') + '</div><div class="say-big" hidden></div></div>'; }
+function sayBig(el) {
+  const box = el.closest('.saybox'), p = box && box.querySelector('.say-big'); if (!p) return;
+  const again = el.classList.contains('on') && !p.hidden;
+  box.querySelectorAll('.on[data-act="say-big"]').forEach(x => x.classList.remove('on'));
+  if (again && el.dataset.v) { p.hidden = true; return; }
+  el.classList.add('on');
+  const ja = el.dataset.v, clean = ja.replace(/〇〇/g, '').replace(/\s*\/\s*/g, '、');
+  p.innerHTML = '<div class="sb-ja" lang="ja">' + esc(ja) + '</div><div class="sb-rd">' + esc(el.dataset.r || '') + '</div><div class="sb-ko">' + esc(el.dataset.k || '') + '</div><button class="btn" data-act="ph-say" data-v="' + esc(clean) + '" data-l="ja-JP">' + ic('speaker') + '다시 듣기</button><small class="muted">말하기 어려우면 이 화면을 그대로 보여 주세요</small>';
+  p.hidden = false; if (el.dataset.mute !== '1') sayPhrase(clean, 'ja-JP');
+  const card = $('#sheet').hidden ? null : $('.sheet-card'), r = p.getBoundingClientRect(), lim = innerHeight - (card ? 90 : 130);
+  if (r.bottom > lim) (card || window).scrollBy({ top: Math.min(r.bottom - lim, r.top - 120), behavior: 'smooth' });
 }
 /* 해 뜨고 지는 때 — 날짜·위치로 계산(근사, ±2분). 카드 배경에 해·노을·달을 은은하게 */
 function sunRS(ds, lat, lng, tz) {
@@ -1424,10 +1470,15 @@ function tkBadge(i, small) {
   const n = l.some(tkFam) ? '가족 1장' : tkAll() ? l.length + '명' : '내 티켓';
   return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '" aria-label="' + esc(lb + ' 티켓 보기') + '"><i>' + tkIcon(b, lb) + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + n + ' · 보기</em>') + '</span>';
 }
+/** 카드 안 글 — 메모 세 줄·팁 두 줄까지만, 나머지는 한 번 더 눌러 자세히(2026-12-23 「현장에서 한눈에」) */
+function tlPts(i) {
+  const m = ptsOf(i.memo), p = ptsOf(i.tip), M = m.slice(0, 3), T = p.slice(0, 2), left = m.length + p.length - M.length - T.length;
+  return (M.length ? '<div class="m tl-memo">' + M.map(x => '<span class="pt">' + esc(x) + '</span>').join('') + '</div>' : '') + (T.length ? '<div class="m tl-tip">' + T.map(x => '<span class="pt">' + esc(x) + '</span>').join('') + '</div>' : '') + (left > 0 ? '<div class="tl-more">한 번 더 누르면 자세히 (' + left + '줄 더) ›</div>' : '');
+}
 function tlItem(t, i, now) {
   const [icn, col] = itemIcon(i), sv = sunVars(t, i), open = TL_OPEN.has(i.id) || (!tlOnToday() && tlSoon(i, now)), long = String(i.memo || '').length > 40 || !!i.tip;
   return '<div class="tl-card' + (sv.b ? ' sun b-' + sv.b : '') + (i.done ? ' done' : '') + (i.skip ? ' skip' : '') + (now ? ' now' : '') + (long && !open ? ' fold' : '') + '" data-id="' + esc(i.id) + '" style="--cc:' + cc(i.cat) + ';' + sv.st + '">' + (i.done ? '<span class="tl-stamp' + (JUST_DONE === i.id ? ' just' : '') + '">' + (i.zone === 'USJ' ? usjStamp('mini') : hahaStamp('mini')) + '</span>' : '') + '<span class="tm num">' + itPic(icn, col) + '<b>' + esc(i.time || '') + '</b>' + tmWx(t, i) + '</span>' +
-    '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + (i.memo ? '<div class="m tl-memo">' + esc(i.memo) + '</div>' : '') + (i.tip ? '<div class="m tl-tip" style="color:var(--c-간식);font-weight:600">💡 ' + esc(i.tip) + '</div>' : '') + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
+    '<button class="body" data-act="tl-tap" data-v="' + esc(i.id) + '"><div class="t">' + esc(i.title) + '</div>' + '<div class="tl-x">' + tlPts(i) + '</div>' + (long ? '<div class="tl-hint">' + (i.tip ? '💡 주의 사항 · ' : '') + '눌러서 펼치기 ▾</div>' : '') +
     '<div class="meta">' + tkBadge(i) + telChip(i, t) + (i.skip ? (/^\(선택\)/.test(i.title || '') ? '<span class="tag opt-tag">💡 선택 — 눌러서 「다시 넣기」</span>' : '<span class="tag skip-tag">⏭ 이번엔 건너뜀</span>') : '') + '<span class="tag">' + esc(i.cat || '기타') + '</span>' + (i.cost ? '<span class="tag num" style="--cc:var(--soft)" title="1인 ' + comma(i.cost) + unit(t.cur) + '">' + ((t.members || []).length || 1) + '명 ' + comma(i.cost * ((t.members || []).length || 1)) + unit(t.cur) + '</span>' : '') + // 가족 합계로(팀장님 2026-12-07 「n분으로 하지 말고」)
     (i.go && i.go.t === 'taxi' ? '<span class="go taxi-go" role="button" data-act="taxi" data-v="' + esc(i.id) + '">🚕 기사님께 보여 주기</span>' : '') +
     (i.place ? (u => '<a class="go' + (/^(nmap|intent):/.test(u) ? ' nvapp' : '') + '" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + ' data-stop="1">' + ic('route') + '길찾기</a>')(goTo(t, i.place, i)) : '') + '</div></button>' +
@@ -1515,11 +1566,25 @@ function talkPage(t) {
       '<div class="me"><div class="tr-big">' + esc(F.toMe || '상대방이 말하면 여기에 한국어로 떠요') + '</div><div class="tr-btns"><button class="btn pri" data-act="tr-face-mic" data-v="me">' + ic('mic') + '한국어로 말하기</button><button class="btn" data-act="tr-face-type">' + ic('pen') + '글로</button></div></div></div>' +
       '<div class="muted small" style="margin:8px 2px">휴대폰을 탁자에 두면 위쪽 반은 상대방이 읽기 좋게 뒤집혀 보여요.</div>';
   }
+  if (S.mode === 'text') h += sayBoard(t);
   h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('link', 'var(--soft)', 1) + '다른 번역 앱으로</h3></div><div class="tr-ext">' +
     '<a class="btn" href="https://translate.google.com/?sl=' + L[0] + '&tl=ko&op=images" target="_blank" rel="noopener">구글 번역 (카메라)</a>' +
     '<a class="btn" href="https://papago.naver.com/?sk=' + (L[0] === 'zh-TW' ? 'zh-TW' : L[0].slice(0, 2)) + '&tk=ko" target="_blank" rel="noopener">파파고</a></div></div>';
   return h;
 }
+/** 바로 쓰는 말 — 인터넷 없이도: 지금 일정에 맞는 말 먼저, 그다음 묶음마다, 끝에 표지판 읽기(2026-12-23) */
+function sayBoard(t) {
+  const G = window.GUIDE || {}, P = G.PHRASES && G.PHRASES[t.country]; if (!P || t.country !== 'JP') return '';
+  const now = thm().slice(0, 5), L = live('items', t.id).filter(i => i.date === tday() && !i.skip && !i.done && i.cc === 'JP').sort(byTime);
+  const cur = L.filter(i => i.time && i.time <= now).pop() || L[0], NP = cur ? ivPhrases(cur) : [];
+  const tabs = (NP.length ? [['now', '지금']] : []).concat(P.groups.map(g => [g[0], g[0]]), (G.SIGNS && G.SIGNS.JP) ? [['sign', '표지판']] : []);
+  let g = UI.sayG; if (!tabs.some(x => x[0] === g)) g = NP.length ? 'now' : '식당';
+  let h = '<div class="sec say-sec"><div class="sec-h"><h3 class="ih">' + ib('speaker', 'var(--coral)', 1) + '바로 쓰는 말</h3></div><div class="muted small" style="margin:-2px 2px 8px">' + (g === 'sign' ? '길에서 자주 보는 글자예요. 모르는 글자는 위 「사진 번역」으로 찍어요.' : sayHint + ' · 인터넷 없이도 돼요') + '</div><div class="chips say-tabs">' + tabs.map(x => '<button class="chipbtn' + (x[0] === g ? ' on' : '') + '" data-act="say-g" data-v="' + esc(x[0]) + '">' + esc(x[1]) + '</button>').join('') + '</div>';
+  if (g === 'sign') h += signBoard();
+  else h += (g === 'now' ? '<div class="say-now">📍 ' + esc(cur.title) + '</div>' : '') + sayChips(g === 'now' ? NP : P.groups.find(x => x[0] === g)[1]);
+  return h + '</div>';
+}
+const signBoard = () => (GUIDE.SIGNS.JP || []).map(([n, l]) => '<div class="card sign-card"><b>' + esc(n) + '</b>' + l.map(x => '<div class="sign"><span lang="ja">' + esc(x[0]) + '</span><span><b>' + esc(x[2]) + '</b><small>' + esc(x[1]) + '</small></span></div>').join('') + '</div>').join('');
 async function trPhoto(t, mode) {
   const S = trState(), L = trLang(t);
   pickPhoto('translate', async f => {
@@ -1703,15 +1768,20 @@ async function scanSave(el) {
 const cityOf = t => String(t.place || '').split(/[·,\/]/)[0].replace(/^(일본|대만|베트남|태국|중국|미국|영국|프랑스|이탈리아|스페인|독일|호주|싱가포르|필리핀|홍콩|스위스|체코)\s*/, '').trim();
 const gq = (t, i) => i.addr || (i.place || i.title || '') + (i.place ? '' : ' ' + cityOf(t));
 const dirTo = (dest, mode, origin) => 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(dest) + (origin ? '&origin=' + encodeURIComponent(origin) : '') + '&travelmode=' + mode;
-/** 일정 종류마다 쓸 일본어(guide.js PHRASES에서 — 받아 둔 음성이 있는 문장) */
+/** 그 일정에서 쓸 일본어 — 일정 이름으로 골라(guide.js SITU) 상황에 맞는 말을, 없으면 종류마다. 전철은 「이 전철 ○○에 가요?」까지 */
+const phAll = () => ((window.GUIDE && GUIDE.PHRASES && GUIDE.PHRASES.JP && GUIDE.PHRASES.JP.groups) || []).flatMap(g => g[1]);
+const phFind = k => phAll().find(p => p[2].startsWith(k)) || phAll().find(p => p[2].includes(k));
+const trainAsk = i => { const r = ((i.go && i.go.steps) || []).filter(x => x.m !== 'walk'); return r.map(x => { const j = railJa(x), n = stnBase(x.to); return j && j.to ? ['この電車は' + j.to.ja + 'に行きますか', '코노 덴샤와 ' + n + '니 이키마스카', '이 전철 ' + n + '에 가요?'] : null; }).filter(Boolean); };
 function ivPhrases(i) {
-  const G = (window.GUIDE && GUIDE.PHRASES && GUIDE.PHRASES.JP && GUIDE.PHRASES.JP.groups) || [], g = n => (G.find(x => x[0] === n) || [, []])[1], pick = (n, ks) => g(n).filter(p => ks.some(k => p[2].includes(k)));
-  const t = (i.title || '') + ' ' + (i.cat || '');
-  if (/식사|간식/.test(i.cat || '') || /점심|저녁|라멘|스시|초밥|우동|쿠시카쓰|우설/.test(t)) return pick('식당', ['4명', '이거 주세요', '추천', '한국어 메뉴', '계산']);
-  if (/쇼핑/.test(i.cat || '') || /돈키호테|시장|상점가/.test(t)) return pick('쇼핑', ['얼마', '카드', '면세', '봉투']);
-  if (i.go && i.go.t === 'taxi') return pick('길·교통', ['여기까지']);
-  if (/이동/.test(i.cat || '')) return pick('길·교통', ['어디예요', '화장실', '역', '출구']).slice(0, 4);
-  if (/관광/.test(i.cat || '')) return pick('길·교통', ['화장실']).concat(pick('인사', ['실례', '감사']));
+  const t = i.title || '', c = i.cat || '', pick = l => l.map(phFind).filter(Boolean);
+  if (i.go && i.go.t === 'taxi') return pick(['(택시에서', '카드 되나요', '영수증']).concat(trainAsk(i));
+  if (/이동/.test(c) && i.go && i.go.t === 'transit') return trainAsk(i).concat(pick((/택시/.test(t) ? ['(택시에서'] : []).concat(['화장실', '출구', '한국말 하는'])));
+  const S = ((window.GUIDE && GUIDE.SITU) || []).find(x => x[0].test(t));
+  if (S) return pick(S[1]);
+  if (/식사|간식/.test(c)) return pick(['4명이에요', '이거 주세요', '추천', '한국어 메뉴', '계산']);
+  if (/쇼핑/.test(c)) return pick(['얼마예요', '카드 되나요', '면세 되나요', '봉투는']);
+  if (/관광/.test(c)) return pick(['사진 좀', '화장실', '사진 찍어도', '줄 맨 끝']);
+  if (/이동/.test(c)) return pick(['화장실', '여기 맞나요', '한국말 하는']);
   return [];
 }
 /** 같은 날 바로 다음 일정(시간 있는 것, 건너뛴 것 빼고) */
@@ -1720,7 +1790,7 @@ function itemView(t, i) {
   if (!i) return;
   const [icn, col] = itemIcon(i);
   const day = live('items', t.id).filter(x => x.date === i.date).sort(byTime);
-  const k = day.findIndex(x => x.id === i.id), prev = k > 0 ? day.slice(0, k).reverse().find(x => x.place || x.title) : null, next = day[k + 1];
+  const k = day.findIndex(x => x.id === i.id), prev = k > 0 ? day.slice(0, k).reverse().find(x => x.place || x.title) : null, next = day.slice(k + 1).find(x => !x.skip);
   const fromIt = k > 0 ? day.slice(0, k).reverse().find(x => x.place) : null;
   const q = gq(t, i), from = fromIt ? fromIt.place : '';
   const words = String(i.title + ' ' + (i.place || '')).toLowerCase();
@@ -1730,19 +1800,24 @@ function itemView(t, i) {
   let h = '<div class="iv-head" style="--cc:' + col + '">' + itPic(icn, col) + '<div><div class="iv-when num">' + esc(i.date ? md(i.date) : '날짜 미정') + (i.time ? ' · ' + esc(i.time) : '') + ' · <span class="tag">' + esc(i.cat || '기타') + '</span></div><h2>' + esc(i.title) + '</h2>' + (i.done ? '<span class="pill" style="--cc:var(--ok)">✓ 다녀옴</span>' : '') + '</div></div>';
   const hol = c && c.n === '일본' && /-12-3[01]$|-01-0[1-3]$/.test(i.date || '') && !/이동|숙소/.test(i.cat || '') && i.zone !== 'USJ'; // USJ 안은 파크 영업시간을 따로 확인해 둠(구글 지도 영업시간 안내 필요 없음)
   if (hol) h += '<div class="iv-hol">🎍 ' + (/-12-31$/.test(i.date) ? '그믐날' : /-12-30$/.test(i.date) ? '연말' : '설 연휴') + '이라 여는 시간이 평소와 달라요. 가기 전에 구글 지도의 「영업시간」을 꼭 확인해요.</div>';
-  h += '<div class="iv-rows">' +
-    (i.place ? '<div><span>' + ic('pin') + '장소</span><b>' + esc(i.place) + '</b></div>' : '') +
-    (i.addr ? '<div><span>' + ic('home') + '주소</span><b>' + esc(i.addr) + ' <button class="linkbtn" data-act="copy-text" data-v="' + esc(i.addr) + '">복사</button></b></div>' : '') +
-    (i.tel ? '<div class="iv-tel"><span>📞 전화</span><b>' + telA(i.tel, t.country) + (/^0(570|120)/.test(String(i.tel).trim()) ? ' <small>(일본 안에서만 걸리는 번호)</small>' : ' <small>(누르면 바로 걸려요 · 로밍 요금)</small>') + '</b></div>' : '') +
-    (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">' + n + '명 ' + comma(i.cost * n) + unit(t.cur) + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + (n > 1 ? ' <small>· 1인 ' + comma(i.cost) + unit(t.cur) + '</small>' : '') + '</b></div>' : '') +
-    (i.memo ? '<div><span>' + ic('pen') + '메모</span><b>' + telLinkify(esc(i.memo), t.country) + '</b></div>' : '') +
-    (i.tip ? '<div class="tip"><span>' + ic('bulb') + '여행 팁</span><b>' + telLinkify(esc(i.tip), t.country) + '</b></div>' : '') +
-    (prev ? '<div><span>' + ic('route') + '앞 일정</span><b>' + esc((prev.time ? prev.time + ' ' : '') + prev.title) + '</b></div>' : '') +
-    (next ? '<div><span>' + ic('route') + '다음 일정</span><b>' + esc((next.time ? next.time + ' ' : '') + next.title) + '</b></div>' : '') + '</div>';
+  if (i.late) h += '<div class="iv-late"><b>⏰ 늦었다면</b>' + ptsHtml(ptsOf(i.late), t.country) + '</div>';
   if (tfOn(t) && /면세/.test(i.title || '')) h += '<button class="btn pri wide" style="margin:10px 0" data-act="refund-open">🧾 면세 환급 화면 열기 (' + tfList(t).length + '건)</button>';
   if (i.tk && D.bookings[i.tk.b] && tkList(D.bookings[i.tk.b]).some(q => tkLabel(D.bookings[i.tk.b], q) === i.tk.label)) { const tb = D.bookings[i.tk.b], col = tkColor(tb, i.tk.label);
     h += '<div class="iv-tk" style="--wc:' + col + '"><span class="wl-ic">' + tkIcon(tb, i.tk.label) + '</span><span><b>' + esc(i.tk.label) + '</b><small>이 일정에서 쓰는 티켓</small></span><button class="btn pri" data-act="tk-gate" data-v="' + esc(tb.id) + '" data-label="' + esc(i.tk.label) + '">' + (tkAll() ? '가족 모두' : '내 티켓') + '</button><button class="btn' + (tkAll() ? '' : ' hide') + '" data-act="tk-me" data-v="' + esc(ME) + '">' + esc(ME) + ' 티켓</button></div>'; }
   h += goHtml(i);
+  // 그 자리에서 쓸 일본어 — 지도 아래에 묻혀 있던 것을 위로(2026-12-23)
+  let hs = '', hp = '';
+  if (t.country === 'JP' && i.cc !== 'KR' && !/인천/.test(i.place || '')) { const P = ivPhrases(i); if (P.length) hs = '<div class="iv-sec iv-say"><b>🗣️ 여기서 쓸 일본어 <small class="muted">' + sayHint + '</small></b>' + sayChips(P) + '</div>'; }
+  { const M = ptsOf(i.memo), T = ptsOf(i.tip), more = (l, n) => ptsHtml(l.slice(0, n), t.country) + (l.length > n ? '<details class="pt-more"><summary>' + (l.length - n) + '줄 더 보기</summary>' + ptsHtml(l.slice(n), t.country) + '</details>' : '');
+    if (M.length) hp += '<div class="iv-sec iv-pts"><b>' + ic('pen') + '알아 두기</b><div>' + more(M, 5) + '</div></div>';
+    if (T.length) hp += '<div class="iv-sec iv-pts tip"><b>' + ic('bulb') + '여행 팁</b><div>' + more(T, 3) + '</div></div>'; }
+  h += /관광/.test(i.cat || '') ? hp + hs : hs + hp; // 구경·공연은 「무엇인지」 먼저, 식당·전철은 「뭐라고 말할지」 먼저
+  h += '<div class="iv-rows">' +
+    (i.ja ? '<div><span>' + ic('pin') + '간판 글자</span><b class="iv-ja"><button data-act="ja-show" data-v="' + esc(i.id) + '" lang="ja">' + esc(i.ja) + '</button><small>누르면 크게 — 길 물을 때 보여 줘요</small></b></div>' : i.place ? '<div><span>' + ic('pin') + '장소</span><b>' + esc(i.place) + '</b></div>' : '') +
+    (i.addr ? '<div><span>' + ic('home') + '주소</span><b>' + esc(i.addr) + ' <button class="linkbtn" data-act="copy-text" data-v="' + esc(i.addr) + '">복사</button></b></div>' : '') +
+    (i.tel ? '<div class="iv-tel"><span>📞 전화</span><b>' + telA(i.tel, t.country) + (/^0(570|120)/.test(String(i.tel).trim()) ? ' <small>(일본 안에서만 걸리는 번호)</small>' : ' <small>(누르면 바로 걸려요 · 로밍 요금)</small>') + '</b></div>' : '') +
+    (i.cost ? '<div><span>' + ic('wallet') + '비용</span><b class="num">' + n + '명 ' + comma(i.cost * n) + unit(t.cur) + (t.cur && t.cur !== 'KRW' ? ' <small>(약 ' + manWon(toWon(t, i.cost * n)) + ')</small>' : '') + (n > 1 ? ' <small>· 1인 ' + comma(i.cost) + unit(t.cur) + '</small>' : '') + '</b></div>' : '') +
+    (next ? '<div><span>' + ic('route') + '다음 일정</span><b>' + esc((next.time ? next.time + ' ' : '') + next.title) + '</b></div>' : '') + '</div>';
   if (q.trim()) {
     h += navigator.onLine === false && i.lat != null && i.lat !== '' ? '<div class="iv-map" id="ivmap"><div class="tmap-wait">지도를 여는 중…</div></div>' : '<div class="iv-map"><iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="지도" src="https://www.google.com/maps?q=' + encodeURIComponent(q) + '&hl=ko&z=15&output=embed"></iframe></div>';
     const kr = isKR(t, i), fromR = fromIt && fromIt.lat != null ? { lat: fromIt.lat, lng: fromIt.lng, name: fromIt.place } : null, nq = i.place || i.title || q;
@@ -1763,21 +1838,19 @@ function itemView(t, i) {
     else h += '<div class="iv-go">' +
       '<a class="btn pri" href="' + esc(dirTo(q, 'transit', from)) + '" target="_blank" rel="noopener">' + ic('train') + '대중교통 길찾기' + (fromIt ? ' (앞 일정에서)' : '') + '</a>' +
       '<a class="btn" href="' + esc(mapUrl(q)) + '" target="_blank" rel="noopener">' + eb('🗺️', '#E6F0FF') + '구글 지도</a>' +
-      nvA(nvPlace(nq + (i.place ? '' : ' ' + cityOf(t)), i.lat, i.lng), 'btn nv-o', '<span class="nvlogo">N</span>네이버 지도(한국어)') + gBtns + near + '</div>' +
-      '<div class="muted small">길찾기는 ' + (fromIt ? '앞 일정 「' + esc(fromIt.title) + '」에서 출발해요. ' : '지금 있는 곳에서 출발해요. ') + '구글 지도 앱이 열려요. 네이버 지도는 이 나라 지도를 한국어로 보여 줘요(네이버 길찾기는 국내만 돼요).</div>';
+      nvA(nvPlace(nq + (i.place ? '' : ' ' + cityOf(t)), i.lat, i.lng), 'btn nv-o', '<span class="nvlogo">N</span>네이버 지도(한국어)') + '</div><details class="iv-fold"><summary>걸어서 · 택시 길찾기, 주변 맛집·편의점</summary><div class="iv-go">' + gBtns + near + '</div>' +
+      '<div class="muted small">길찾기는 ' + (fromIt ? '앞 일정 「' + esc(fromIt.title) + '」에서 출발해요. ' : '지금 있는 곳에서 출발해요. ') + '구글 지도 앱이 열려요. 네이버 지도는 이 나라 지도를 한국어로 보여 줘요(네이버 길찾기는 국내만 돼요).</div></details>';
   }
   if (rel.length) h += '<div class="iv-sec"><b>' + ic('star') + '함께 알아 둘 곳</b>' + rel.map(r => '<div class="iv-rec"><b>' + esc(r.name) + '</b>' + (r.area ? ' <span class="muted">' + esc(r.area) + '</span>' : '') + '<div>' + esc(r.desc || '') + '</div>' + (r.hours ? '<div class="muted small">🕘 ' + esc(r.hours) + '</div>' : '') + (r.price ? '<div class="muted small">💴 ' + esc(r.price) + '</div>' : '') + '</div>').join('') + '</div>';
   if (bk.length) h += '<div class="iv-sec"><b>' + ic('ticket') + '이 일정의 예약</b>' + bk.map(b => '<button class="iv-rec" data-act="booking-edit" data-v="' + esc(b.id) + '"><b>' + esc(b.title) + '</b>' + (b.code ? ' <span class="num muted">' + esc(b.code) + '</span>' : '') + '</button>').join('') + '</div>';
   if (i.zone === 'USJ') { const u = taxiAppUrl('usj'); h += '<div class="iv-sec"><a class="btn ta-btn" href="' + esc(u) + '"' + (/^intent:/.test(u) ? '' : ' target="_blank" rel="noopener"') + '>' + eb('🎢', '#E3EEFF') + '<span><b>USJ 공식 앱 열기</b><small>지금 대기 시간 · 정리권 · 오늘 공연 시간</small></span></a></div>'; }
-  // 그 자리에서 쓸 일본어 한마디(누르면 받아 둔 음성 — 인터넷 없이도)
-  if (t.country === 'JP') { const P = ivPhrases(i); if (P.length) h += '<div class="iv-sec iv-say"><b>🗣️ 여기서 쓸 일본어 <small class="muted">누르면 소리가 나요</small></b><div class="say-chips">' + P.map(q => '<button class="say-chip" data-act="ph-say" data-v="' + esc(q[0]) + '" data-l="ja-JP"><b>' + esc(q[2]) + '</b><small>' + esc(q[1]) + '</small></button>').join('') + '</div></div>'; }
   // 늦어지거나 바뀌었을 때 그 자리에서(팀장님 2026-11-27 「다른 일정도 늦어지거나 삭제·변경에 대처」)
-  if (i.date) h += '<div class="iv-sec iv-change"><b>' + ic('route') + '바뀌었나요?</b><div class="iv-chg">' +
+  if (i.date) h += '<details class="iv-fold iv-change"><summary>⏱ 시간·순서가 바뀌었나요?</summary><div class="iv-chg">' +
     (i.time ? [-15, 15, 30, 60].map(n => '<button class="btn" data-act="item-shift" data-v="' + esc(i.id) + '" data-n="' + n + '">' + (n > 0 ? '+' : '−') + Math.abs(n) + '분</button>').join('') : '') +
     '<button class="btn" data-act="item-skip" data-v="' + esc(i.id) + '">' + (i.skip ? '↩︎ 다시 넣기' : '⏭ 이번엔 건너뛰기') + '</button>' +
     (i.time && swapNext(t, i) ? '<button class="btn" data-act="item-swap" data-v="' + esc(i.id) + '">⇅ 다음 일정과 순서 바꾸기</button>' : '') + // 비 오는 날 순서 바꾸기(시뮬레이션 2026-11-29)
     '<button class="btn" data-act="item-move" data-v="' + esc(i.id) + '">📅 다른 날로</button><button class="btn" data-act="item-copy" data-v="' + esc(i.id) + '">📋 복사</button><button class="btn" data-act="item-share" data-v="' + esc(i.id) + '">↗ 보내기</button></div>' +
-    '<div class="muted small">' + (isFixed(i) ? '시간이 정해진 일정이에요(정각·공연·배·비행기) — 「늦어졌어요」로는 안 밀려요. ' : '') + '건너뛴 일정은 지우지 않고 회색으로 남아 동선·예산·「지금 · 다음」에서만 빠져요. 날짜를 옮기거나 지우려면 「고치기」.</div></div>';
+    '<div class="muted small">' + (isFixed(i) ? '시간이 정해진 일정이에요(정각·공연·배·비행기) — 「늦어졌어요」로는 안 밀려요. ' : '') + '건너뛴 일정은 지우지 않고 회색으로 남아 동선·예산·「지금 · 다음」에서만 빠져요. 날짜를 옮기거나 지우려면 「고치기」.</div></details>';
   h += '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button><button class="btn" data-act="item-done" data-v="' + esc(i.id) + '">' + ic('check') + (i.done ? '다녀옴 풀기' : '다녀옴') + '</button><button class="btn pri" data-act="item-edit" data-v="' + esc(i.id) + '">' + ic('pen') + '고치기</button></div>';
   openSheet(h, async el => {
     const box = el.querySelector('#ivmap'); if (!box) return;
@@ -2442,7 +2515,7 @@ function tkTodayCard(t) {
     if (rest.length) h += '<div class="tk-more">' + (cur ? '' : '<span class="tk-more-h">오늘 티켓</span>') + rest.map(s => '<button data-act="tk-gate" data-v="' + esc(s.b.id) + '" data-label="' + esc(s.lb) + '" style="--wc:' + tkColor(s.b, s.lb) + '"><span>' + tkIcon(s.b, s.lb) + '</span><b>' + esc(s.lb) + '</b><small class="num">' + esc(s.when || '') + '</small></button>').join('') + '</div>';
   }
   // 내일 티켓은 예약마다 한 줄로(시뮬레이션 2026-11-27: 같은 긴 이름이 세 번 되풀이되던 것)
-  const tmB = [...new Set(slots.filter(s => s.day === tm).map(s => s.b))];
+  const tmB = nowHM < '17:00' && t0 >= t.start ? [] : [...new Set(slots.filter(s => s.day === tm).map(s => s.b))]; // 여행 중 내일 티켓은 저녁 5시부터(낮에는 「지금·다음」을 밀어내서)
   tmB.forEach(b => { const ss = slots.filter(s => s.day === tm && s.b === b), have = ss.reduce((n, s) => n + s.l.filter(tkReady).length, 0), all = ss.reduce((n, s) => n + s.l.length, 0);
     h += '<button class="tk-tom" data-act="tab" data-v="pass"><b>내일 쓸 티켓 ' + ss.length + '가지 · ' + esc(ss.map(s => s.lb).join(' · ')) + '</b><small>' + esc(b.title) + '</small>' + tkStatus(have, all) + '</button>'; });
   return h === '<div class="sec tk-today">' ? '' : h + '</div>';
@@ -2818,9 +2891,10 @@ function bookTab(t) {
   const SECS = [['sos', '🆘', '비상 연락'], ['docs', '🛂', '여권·서류'], ['wx', '🌤️', '날씨와 옷차림'], ['talk', '🗣️', '꼭 쓰는 말'], ['caution', '⚠️', '현지 주의할 점'], ['culture', '🎌', '알아 둘 문화'], ['money', '💱', '돈·환율'], ['basic', '🔌', '기본 정보'], ['spots', '⭐', '가 볼 곳 미리 공부'], ['tips', '💡', '여행 팁']].filter(([k]) => abroad(t) || !['docs', 'talk', 'culture', 'money'].includes(k) && (k !== 'caution' || ((typeof GUIDE !== 'undefined' && GUIDE.CAUTION) || {})[t.country])); // 국내 여행엔 여권·말·문화·환율을 빼고 짧게(2026-11-29)
   const readN = SECS.filter(([k]) => bookRead(t, k)).length;
   const HEAD_ART = { sos: 'sos-cover', talk: 'phrase-cover', docs: 'pass-cover', wx: 'wx-partly', caution: 'bk-caution', culture: 'bk-culture', money: 'bk-money', basic: 'bk-plug', spots: 'bk-spot', tips: 'bk-tip' };
-  const head = (k, e, n) => '<div class="sec book-sec" id="bk_' + k + '"><div class="sec-h"><h3 class="ih">' + (HEAD_ART[k] ? '<img class="h-art" src="img/' + HEAD_ART[k] + '.webp" alt="">' : e) + ' ' + n + '</h3><button class="readchk ' + (bookRead(t, k) ? 'on' : '') + '" data-act="book-read" data-v="' + k + '">' + (bookRead(t, k) ? '✓ 읽었어요' : '읽었어요') + '</button></div>';
-  let h = '<div class="card book-cover"><img class="bk-art" src="img/notebook.webp" alt=""><div class="flex" style="gap:14px"><div class="ring" style="--p:' + Math.round(readN / SECS.length * 100) + '"><span class="num">' + readN + '/' + SECS.length + '</span></div><div><b style="font-size:18px">' + (c ? c.f + ' ' : '') + esc(t.place) + ' 여행 수첩</b><div class="muted">떠나기 전에 한 칸씩 읽고 「읽었어요」를 눌러요. ' + esc(ME) + ' 님 진도예요.</div></div></div>' +
-    '<div class="chips" style="margin-top:12px">' + SECS.map(([k, e, n]) => '<a class="chipbtn' + (bookRead(t, k) ? ' on' : '') + '" href="#" data-act="book-jump" data-v="' + k + '">' + e + ' ' + n + '</a>').join('') + '</div></div>';
+  const BO = UI.bkOpen || (UI.bkOpen = {});
+  const head = (k, e, n) => '<div class="sec book-sec' + (BO[k] ? '' : ' shut') + '" id="bk_' + k + '"><div class="sec-h"><h3 class="ih"><button class="bk-fold" data-act="book-fold" data-v="' + k + '" aria-expanded="' + (BO[k] ? 'true' : 'false') + '">' + (HEAD_ART[k] ? '<img class="h-art" src="img/' + HEAD_ART[k] + '.webp" alt="">' : e) + '<span>' + n + '</span><i aria-hidden="true">›</i></button></h3><button class="readchk ' + (bookRead(t, k) ? 'on' : '') + '" data-act="book-read" data-v="' + k + '">' + (bookRead(t, k) ? '✓ 읽었어요' : '읽었어요') + '</button></div>';
+  let h = '<div class="card book-cover"><img class="bk-art" src="img/notebook.webp" alt=""><div class="flex" style="gap:14px"><div class="ring" style="--p:' + Math.round(readN / SECS.length * 100) + '"><span class="num">' + readN + '/' + SECS.length + '</span></div><div><b style="font-size:18px">' + (c ? c.f + ' ' : '') + esc(t.place) + ' 여행 수첩</b><div class="muted">아래 제목을 누르면 펼쳐져요. 다 읽으면 「읽었어요」 — ' + esc(ME) + ' 님 진도예요.</div></div></div>' +
+    '</div>';
   h += bookCard(t);
   h += memoHtml(t);
   // 비상
@@ -2840,9 +2914,10 @@ function bookTab(t) {
     (known.length && !known.every(x => x.real) ? '<div class="muted small">지난 몇 해 같은 날의 평균이에요. 실제 예보는 출발 16일 전부터 바뀌어요.</div>' : '') +
     outfitBlock(t, avgMax, avgMin, known.length && known.reduce((q, x) => q + (x.rainP || 0), 0) / known.length > 45) + '</div></div>';
   // 말
-  if (abroad(t)) h += head('talk', '🗣️', '꼭 쓰는 말 · ' + ph.lang) + '<button class="alert" style="--cc:var(--sky);margin-bottom:10px" data-act="tr-open"><span class="ib" style="--cc:var(--sky)">🗣️</span><span><b>번역기 · 사진 번역</b><span>하고 싶은 말을 바로 옮기고, 메뉴판·성분표·안내판은 찍어서 읽어요</span></span></button><div class="muted small" style="margin:-4px 2px 8px">한글로 읽는 법이 함께 있어요. 카드를 누르면 뜻이 보여요. 소리 단추를 누르면 현지 말소리로 들려줘요. 외운 것은 ✓</div>' + ph.groups.map(([gname, list]) =>
-    '<div class="card" style="margin-bottom:10px"><b>' + esc(gname) + '</b><div class="phrases">' + list.map((p, i) => { const k = 'ph.' + gname + '.' + i, got = !!LS.get(BKEY(t, k), false);
-      return '<div class="phrase' + (got ? ' got' : '') + '"><button class="ph-face" data-act="flip"><span class="jp" lang="' + ({ JP: 'ja', TW: 'zh-TW', CN: 'zh-CN', VN: 'vi', TH: 'th' }[t.country] || 'en') + '">' + esc(p[0]) + '</span><span class="ko">' + esc(p[1]) + '</span><span class="mean">' + esc(p[2]) + '</span></button><button class="ph-say" data-act="ph-say" data-v="' + esc(String(p[0]).replace(/〇〇/g, '').replace(/\s*\/\s*/g, '、')) + '" data-l="' + esc((TR_LANG[cc0] || TR_LANG.US)[2]) + '" aria-label="소리로 듣기">' + ic('speaker') + '</button><button class="ph-got" data-act="phrase-got" data-v="' + esc(k) + '" aria-label="외웠어요">' + (got ? '✓' : '') + '</button></div>'; }).join('') + '</div></div>').join('') + '</div>';
+  if (abroad(t)) h += head('talk', '🗣️', '꼭 쓰는 말 · ' + ph.lang) + '<button class="alert" style="--cc:var(--sky);margin-bottom:10px" data-act="tr-open"><span class="ib" style="--cc:var(--sky)">🗣️</span><span><b>번역기 · 사진 번역</b><span>하고 싶은 말을 바로 옮기고, 메뉴판·성분표·안내판은 찍어서 읽어요</span></span></button><div class="muted small" style="margin:-4px 2px 8px">뜻 아래가 한글로 읽는 법이에요. 누르면 소리가 나고 크게 보여요. 외운 것은 ✓</div>' + ph.groups.map(([gname, list]) =>
+    '<div class="card saybox" style="margin-bottom:10px"><b>' + esc(gname) + '</b><div class="say-big" hidden></div><div class="phrases">' + list.map((p, i) => { const k = 'ph.' + gname + '.' + i, got = !!LS.get(BKEY(t, k), false), jp = t.country === 'JP';
+      return '<div class="phrase' + (got ? ' got' : '') + '"><button class="ph-face say-chip-row"' + (jp ? ' data-act="say-big" data-v="' + esc(p[0]) + '" data-r="' + esc(p[1]) + '" data-k="' + esc(p[2]) + '"' : ' data-act="ph-say" data-v="' + esc(p[0]) + '" data-l="' + esc((TR_LANG[cc0] || TR_LANG.US)[2]) + '"') + '><b>' + esc(p[2]) + '</b><span class="ko">' + esc(p[1]) + '</span><span class="jp" lang="' + ({ JP: 'ja', TW: 'zh-TW', CN: 'zh-CN', VN: 'vi', TH: 'th' }[t.country] || 'en') + '">' + esc(p[0]) + '</span></button><button class="ph-got" data-act="phrase-got" data-v="' + esc(k) + '" aria-label="외웠어요">' + (got ? '✓' : '') + '</button></div>'; }).join('') + '</div></div>').join('') +
+    (t.country === 'JP' && G.SIGNS ? '<h4 class="sign-h">표지판 읽기</h4>' + signBoard() : '') + '</div>';
   // 주의할 점
   const cau = (G.CAUTION || {})[cc0] || [];
   if (cau.length) {
@@ -3483,7 +3558,9 @@ const F = {
     { k: 'tel', label: '📞 전화 (가게·숙소, 있으면)', ph: '예: 06-6343-0910 — 누르면 바로 걸려요' },
     { k: 'cost', label: '1인 비용 (' + unit(t.cur) + ')', type: 'number' },
     { k: 'memo', label: '메모', type: 'textarea', ph: '가는 길·예약번호' },
-    { k: 'tip', label: '💡 여행 팁 (여기서 알아 둘 것)', type: 'textarea', ph: '예: 아침 일찍 가면 한적해요', more: 1 }],
+    { k: 'tip', label: '💡 여행 팁 (여기서 알아 둘 것)', type: 'textarea', ph: '예: 아침 일찍 가면 한적해요', more: 1 },
+    { k: 'ja', label: '🈁 간판 글자 (일본어 이름)', ph: '예: 福太郎 本店 — 길 물을 때 크게 보여 줘요', more: 1 },
+    { k: 'late', label: '⏰ 늦었다면 (어디서 줄일지)', type: 'textarea', ph: '예: 11시가 넘으면 폭포는 빼요', more: 1 }],
   booking: t => [
     { k: 'kind', label: '어떤 예약', type: 'opts', options: ['항공', '숙소', '티켓', '교통', '주차', '보험', '서류', '기타'] },
     { k: 'title', label: '이름', ph: '예: 인천공항 제1터미널 예약주차장(P5)' },
@@ -3784,6 +3861,12 @@ document.addEventListener('click', e => {
     'tr-mic': () => { const S = trState(), L = trLang(t); listen(S.dir === 'ko' ? KO[2] : L[2], txt => { const el = $('#tr-in'); if (el) el.value = txt; S.text = txt; A['tr-go'](); }); },
     'tr-say': () => { const S = trState(), L = trLang(t); speak(S.out, S.dir === 'ko' ? L[2] : KO[2]); },
     'tr-sayq': () => speak(v, 'ja-JP'),
+    'say-big': () => sayBig(el),
+    'ja-show': () => { const i = D.items[v]; if (!i || !i.ja) return; const ask = i.ja + 'はどこですか？';
+      openSheet('<div class="tr-show" lang="ja">' + esc(ask) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(i.pin || planName(i)) + ' 어디예요?</div>' + (i.addr ? '<div class="card" style="text-align:center"><small class="muted">주소</small><div lang="ja" style="font-size:18px;font-weight:700;margin-top:4px">' + esc(i.addr) + '</div></div>' : '') +
+        '<div class="sheet-acts"><button class="btn" data-act="item-view" data-v="' + esc(i.id) + '">‹ 일정</button><button class="btn" data-act="ph-say" data-v="' + esc(ask) + '" data-l="ja-JP">' + ic('speaker') + '듣기</button><button class="btn pri" data-act="sheet-close">닫기</button></div>'); },
+    'say-g': () => { UI.sayG = v; render(); },
+    'book-fold': () => { const o = UI.bkOpen || (UI.bkOpen = {}); o[v] = !o[v]; const x = document.getElementById('bk_' + v); if (x) { x.classList.toggle('shut', !o[v]); el.setAttribute('aria-expanded', o[v] ? 'true' : 'false'); } },
     'ph-say': () => { sayPhrase(v, el.dataset.l || 'ja-JP'); el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 1600); },
     'tr-show': () => { const S = trState(), L = trLang(t); openSheet('<div class="tr-show" lang="' + (S.dir === 'ko' ? L[0] : 'ko') + '">' + esc(S.out) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(S.text) + '</div><div class="sheet-acts"><button class="btn" data-act="tr-say">' + ic('speaker') + '듣기</button><button class="btn pri" data-act="sheet-close">닫기</button></div>'); },
     'tr-copy': () => { try { navigator.clipboard.writeText(trState().out); toast('복사했어요'); } catch (e) { toast('복사하지 못했어요'); } },
@@ -3888,7 +3971,7 @@ document.addEventListener('click', e => {
     'pass-again': () => { PASS_FAIL = 0; render(); },
     ics: () => icsDownload(t),
     'print-plan': () => printPlan(t),
-    'sos-book': () => { closeSheet(); go(tripUrl(t.id, 'book')); setTimeout(() => { const x = document.getElementById('bk_sos'); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70 }); }, 300); },
+    'sos-book': () => { (UI.bkOpen || (UI.bkOpen = {})).sos = true; closeSheet(); go(tripUrl(t.id, 'book')); setTimeout(() => { const x = document.getElementById('bk_sos'); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70 }); }, 300); },
     taxi: () => taxiOpen(t, v ? D.items[v] : null),
     late: () => lateOpen(t),
     'item-shift': () => { const it = D.items[v], n = Number(el.dataset.n) || 0; if (!it || !it.time) return; const back = Object.assign({}, it); closeSheet(); put('items', Object.assign({}, it, { time: addMin(it.time, n) })); toast(planName(it) + ' ' + (n > 0 ? n + '분 뒤로' : -n + '분 앞으로') + ' · ' + addMin(it.time, n), () => put('items', back)); },
@@ -3904,7 +3987,7 @@ document.addEventListener('click', e => {
     'late-go': () => lateGo(t, Number(v) || 15),
     'taxi-ja': () => { const hb = live('bookings', t.id).find(b => b.kind === '숙소'); if (hb) askText('일본어 주소 (택시 기사님께 보여 줄 주소)', hb.jaAddr || '', v2 => { put('bookings', Object.assign({}, hb, { jaAddr: v2.trim() })); taxiOpen(t); }); },
     'taxi-copy': () => { const x = el.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(x) : Promise.reject()).then(() => toast('주소를 복사했어요'), () => toast(x)); },
-    'book-jump': () => { const x = document.getElementById('bk_' + v); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); },
+    'book-jump': () => { (UI.bkOpen || (UI.bkOpen = {}))[v] = true; const x = document.getElementById('bk_' + v); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); },
     flip: () => el.parentElement.classList.toggle('open'),
     'phrase-got': () => { const k = BKEY(t, v); LS.set(k, !LS.get(k, false)); buzz(); render(); },
     'tip-new': () => editRec('rec', t, { kind: '팁' }),
@@ -4148,7 +4231,7 @@ function hotelOf(t, d) {
 /** 흩어지면 만날 곳 — 그날 정해 둔 곳(bring) 먼저(도움 창이 「숙소 앞」만 보이던 것, 시뮬레이션 2026-11-29) */
 function meetOf(t) { const b = (t.bring || {})[today()]; return (b && b.meet) || t.meet || '숙소 앞에서 만나요'; }
 /** 직원·행인에게 크게 보여 줄 말(인터넷 없이) */
-const SOS_SAY = { JP: [['🧭', '길을 잃었어요 · 가족과 떨어졌어요', '道に迷いました。家族とはぐれました。'], ['🤒', '아이가 열이 나요 · 병원 어디예요?', '子どもが熱があります。病院はどこですか？'], ['😣', '몸이 안 좋아요 · 구급차를 불러 주세요', '気分が悪いです。救急車を呼んでください。'], ['💊', '가까운 약국 어디예요?', '近くの薬局はどこですか？'], ['📞', '경찰(110)에 전화해 주세요', '110番に電話してください。'], ['📱', '전화 좀 빌려 주세요', '電話を貸してください。']] };
+const SOS_SAY = { JP: [['🧭', '길을 잃었어요 · 가족과 떨어졌어요', '道に迷いました。家族とはぐれました。'], ['🤒', '열이 나요 · 병원 어디예요?', '熱があります。病院はどこですか？'], ['😣', '몸이 안 좋아요 · 구급차를 불러 주세요', '気分が悪いです。救急車を呼んでください。'], ['💊', '가까운 약국 어디예요?', '近くの薬局はどこですか？'], ['📞', '경찰(110)에 전화해 주세요', '110番に電話してください。'], ['📱', '전화 좀 빌려 주세요', '電話を貸してください。'], ['🎒', '물건을 두고 왔어요 · 분실물 보관소 어디예요?', '忘れ物をしました。忘れ物センターはどこですか？'], ['🛂', '여권을 잃어버렸어요 · 파출소 어디예요?', 'パスポートをなくしました。交番はどこですか？'], ['🇰🇷', '한국말 하는 분 있어요?', '韓国語が話せる人はいますか？']] };
 function hotelAddr(hb) {
   if (!hb) return '';
   if (hb.jaAddr) return hb.jaAddr;
@@ -4186,7 +4269,7 @@ function sosOpen(t) {
  *  ① 디디 — 오사카에서 일본 서비스를 처음 시작, 협력 택시가 많아 가장 빨리 잡힘(nearme 2026-05) ② 카카오T 해외차량호출 — 한국어·한국 카드, 일본 GO 택시 ③ 우버 — 목적지 자동 입력
  *  안드로이드는 깔려 있으면 앱이 바로, 없으면 플레이스토어 / 아이폰은 앱스토어(깔려 있으면 「열기」) — 앱 번호·이름은 스토어에서 2026-11-27 확인 */
 const TAXI_APPS = {
-  didi: { n: '디디(DiDi)', e: '🟠', bg: '#FFE9D6', pkg: 'com.didiglobal.passenger', ios: '1362398401', sub: '오사카에서 가장 빨리 잡혀요' },
+  didi: { n: '디디(DiDi)', e: '🟠', bg: '#FFE9D6', pkg: 'com.didiglobal.passenger', ios: '1362398401', sub: '오사카에서 돼요 · 떠나기 전에 가입해 두기' },
   kakao: { n: '카카오T', e: '🟡', bg: '#FFF6C4', pkg: 'com.kakao.taxi', ios: '981110422', sub: '「해외차량호출」 · 한국어·한국 카드' },
   go: { n: 'GO', e: '⚫', bg: '#E8EAEE', pkg: 'com.dena.automotive.taxibell', ios: '1254341709', sub: '일본 1위 택시 앱' },
   uber: { n: '우버', e: '⬛', bg: '#E8EAEE', pkg: 'com.ubercab', ios: '368677368', sub: '목적지를 저절로 넣어 줘요' },
@@ -4207,21 +4290,21 @@ function taxiAppsHtml(dest, other) { // other = 일본 밖 해외(우버·카카
     '</div><div class="muted small">앱에 목적지를 넣을 땐 아래 「복사」한 일본어 주소를 붙여 넣어요. 우버는 목적지가 저절로 들어가요. 앱이 안 열리면 길에서 빨간 「空車」 택시에 손 들기.</div></div>';
 }
 /** 택시 타는 법 (팀장님 2026-11-27 「택시 이용은 어떻게? 우버?」) — 꼭 필요할 때만, 넷이 한 대 */
-const TAXI_HOW = '<details class="card taxi-how" style="margin-top:12px"><summary><b>🚕 택시 타는 법 (앱 · 길에서)</b></summary><ol>' +
-  '<li><b>디디(DiDi) — 오사카에서 가장 빨리 잡혀요</b> — 오사카에서 일본 서비스를 처음 시작해 협력 택시가 많아요. 한국 번호로 가입하고 카드를 등록해 두면(출발 전에!) 일본에서 바로 불러요. 목적지는 일본어 주소를 붙여 넣기.</li>' +
+const taxiHow = t => '<details class="card taxi-how" style="margin-top:12px"><summary><b>🚕 택시 타는 법 (앱 · 길에서)</b></summary><ol>' +
+  '<li><b>디디(DiDi) — 오사카에서 돼요 · 떠나기 전에 가입해 두기</b> — 오사카에서 일본 서비스를 처음 시작해 협력 택시가 많아요. 한국 번호로 가입하고 카드를 등록해 두면(출발 전에!) 일본에서 바로 불러요. 목적지는 일본어 주소를 붙여 넣기.</li>' +
   '<li><b>카카오T 「해외차량호출」</b> — 한국에서 쓰던 카카오T 그대로. 일본에서 앱을 열면 한국어로 목적지를 찾고, 한국에서 등록한 카드로 저절로 내요. 차는 일본 택시 앱 GO가 보내 줘요. 차가 오면 앱의 <b>탑승 확인번호</b>를 기사님께 보여 줘요. 부르기 전에 예상 요금도 보여요.</li>' +
   '<li><b>우버</b> — 오사카에서는 우버로 「일반 택시」를 불러요(4명까지). 한국에서 쓰던 우버 계정·카드 그대로.</li>' +
   '<li><b>길에서 잡기</b> — 앞 유리의 빨간 「空車」(빈 차) 불을 보고 손을 들어요. <b>뒷문은 저절로 열리고 닫혀요 — 손대지 마세요.</b> 역 앞 「タクシー乗り場」(택시 타는 곳)에서 줄 서도 돼요.</li>' +
   '<li><b>탄 뒤</b> — 이 화면(일본어 주소)을 기사님께 보여 드려요. 넷이면 보통 택시 한 대(앞 1 · 뒤 3). 큰 가방은 트렁크.</li>' +
   '<li><b>내기</b> — 카드(트래블카드 포함)·현금 모두 돼요. 팁은 없어요. 밤 10시~새벽 5시는 2할 더 붙어요. 영수증(領収書)을 받아 「🧾 영수증 찍기」로 남겨요.</li>' +
-  '</ol><div class="muted small">요금: 오사카 처음 1.2km 600엔, 231m마다 100엔(2025년 11월부터). 넷이 한 대면 짧은 거리는 전철 네 명 값과 비슷해요. 이 여행의 택시는 세 번 — 12/30 새벽 숙소 → 신이마미야, 12/30 밤 스파월드 → 숙소, 12/31 시치조역 → 기요미즈데라.</div></details>';
+  '</ol><div class="muted small">요금: 오사카 처음 1.2km 600엔, 231m마다 100엔(2025년 11월부터). 넷이 한 대면 짧은 거리는 전철 네 명 값과 비슷해요.' + (l => l.length ? ' 이 여행에서 택시를 타는 일정: ' + l.map(i => esc(md(i.date) + ' ' + (i.time || '') + ' ' + (i.go.ko || i.pin || planName(i)))).join(' · ') : '')(live('items', t.id).filter(i => i.go && i.go.t === 'taxi' && !i.skip).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) + '</div></details>';
 function taxiOpen(t, it) {
   // 일정의 택시 칸에서 열면 그 목적지(일본어 이름 go.ja)를, 아니면 숙소 주소를 크게(시뮬레이션 2026-11-27)
   if (it && it.go && it.go.ja) {
     const g = it.go, map = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(g.to || g.ja);
     return openSheet('<div class="taxi-card"><div class="taxi-ja" lang="ja">ここまでお願いします</div><div class="taxi-ko">여기로 가 주세요</div>' +
       '<div class="taxi-addr" lang="ja">' + esc(g.ja) + '</div><div class="taxi-name">' + esc(g.ko || it.title.replace(/^🚕\s*/, '')) + '</div></div>' +
-      (g.s ? '<div class="muted" style="margin-top:10px">' + esc(g.s) + '</div>' : '') + taxiAppsHtml({ lat: it.lat, lng: it.lng, name: g.ja }) + TAXI_HOW +
+      (g.s ? '<div class="muted" style="margin-top:10px">' + esc(g.s) + '</div>' : '') + taxiAppsHtml({ lat: it.lat, lng: it.lng, name: g.ja }) + taxiHow(t) +
       '<div class="sheet-acts"><button class="btn" data-act="taxi-copy" data-v="' + esc(g.ja) + '">복사</button><a class="btn" href="' + map + '" target="_blank" rel="noopener">지도</a><button class="btn pri" data-act="sheet-close">닫기</button></div>');
   }
   const hb = hotelOf(t), addr = hotelAddr(hb), ja = hb && hb.jaAddr;
@@ -4238,7 +4321,7 @@ function taxiOpen(t, it) {
     '<div class="taxi-name">' + esc(hb.title) + '</div><div class="taxi-addr" lang="ja">' + esc(addr || '주소가 아직 없어요') + '</div>' +
     (hb.phone ? '<div class="taxi-tel">☎ ' + telA(hb.phone, t.country) + '</div>' : '') + '</div>' +
     (!ja ? '<div class="alert" style="--cc:var(--sun);margin-top:10px"><span><b>일본어 주소를 넣어 두면 더 좋아요</b><span>예약 확인 메일·지도의 일본어 주소(大阪市西成区…)를 붙여 넣으면 기사님께 그대로 보여 드릴 수 있어요.</span></span></div><button class="btn" style="width:100%;margin-top:8px" data-act="taxi-ja">일본어 주소 넣기</button>' : '') +
-    taxiAppsHtml({ lat: hb.lat, lng: hb.lng, name: hb.jaAddr || hb.title }) + TAXI_HOW +
+    taxiAppsHtml({ lat: hb.lat, lng: hb.lng, name: hb.jaAddr || hb.title }) + taxiHow(t) +
     '<div class="sheet-acts"><button class="btn" data-act="taxi-copy" data-v="' + esc(addr) + '">주소 복사</button><a class="btn" href="' + map + '" target="_blank" rel="noopener">지도</a><button class="btn pri" data-act="sheet-close">닫기</button></div>');
 }
 
@@ -4534,6 +4617,11 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.3', d: '2026-12-23', title: '일본어를 몰라도 편하게', items: [
+    ['speaker', 'var(--coral)', '누르면 크게 보여 줘요', '일정마다 거기서 쓸 말을 골라 두었어요. 누르면 소리가 나고 일본어가 크게 떠요. 말하기 어려우면 화면을 그대로 보여 주세요. 번역기 아래 「바로 쓰는 말」·「표지판 읽기」도 인터넷 없이 돼요.'],
+    ['route', 'var(--sky)', '전광판과 똑같은 역 이름', '전철 길에 역 이름을 일본어와 역 번호로 나란히 적고, 어느 쪽 열차인지, ICOCA로 찍어야 하는 노선인지 알려 드려요.'],
+    ['ticket', 'var(--sun)', 'USJ 공연을 새로 골랐어요', '12월 30일 공식 공연표가 나와서 시간을 맞추고, 「파워 오브 록」과 호그와트 합창을 넣었어요. 씽 온 투어·25주년 퍼레이드·몬스터 록 쇼는 「선택」으로 두었어요.'],
+    ['bulb', 'var(--mint)', '늦었을 때 어디를 줄일지', '중요한 일정마다 「늦었다면」 칸이 생겼어요. 긴 메모는 짧은 줄로 나누고, 수첩은 제목만 보이다가 누르면 펼쳐져요.']] },
   { v: '10.2', d: '2026-12-21', title: '지도가 다시 잘 보여요', items: [
     ['globe', 'var(--sky)', '막혔던 지도를 고쳤어요', '지도 자리에 영어로 「Access blocked」라고 나오던 것을 고쳤어요. 앞으로 또 막히면 기기에 받아 둔 지도가 대신 나와요.']] },
   { v: '10.1', d: '2026-12-10', title: 'PC·펼친 폴드 화면을 새로 짰어요', items: [
@@ -4644,7 +4732,7 @@ const NEWS = [
     ['prep', 'var(--mint)', '🎒 오늘 챙길 것', '오늘 화면에 그날 꼭 챙길 것(USJ 날 핫팩·티켓, 교토 날 현금·수건 등)과 「흩어지면 만날 곳」을 보여 줘요. 저녁 6시부터는 내일 것이 먼저 나와요.'],
     ['globe', 'var(--sky)', '지도도 인터넷 없이', '한 번 본 동선 지도는 휴대폰에 담아 두어 일본에서 인터넷이 끊겨도 보여요. 출발 전에 네 날 「이날 동선」을 구역마다 한 번씩 눌러 두세요.']] },
   { v: '7.4', d: '2026-11-27', title: '택시는 앱으로 바로 · 지도에 내 위치', items: [
-    ['sos', 'var(--coral)', '택시 앱 바로 열기', '택시 카드에서 ① 디디(오사카에서 가장 빨리 잡혀요) ② 카카오T 「해외차량호출」 ③ 우버(목적지 저절로)를 바로 열어요. 출발 전에 준비물 「택시 앱 미리 깔고 가입·카드 등록」을 꼭 해 두세요.'],
+    ['sos', 'var(--coral)', '택시 앱 바로 열기', '택시 카드에서 ① 디디(오사카에서 돼요 · 떠나기 전에 가입해 두기) ② 카카오T 「해외차량호출」 ③ 우버(목적지 저절로)를 바로 열어요. 출발 전에 준비물 「택시 앱 미리 깔고 가입·카드 등록」을 꼭 해 두세요.'],
     ['globe', 'var(--sky)', '지도에 📍 내 위치', '동선 지도 위 「📍 내 위치」를 누르면 지금 있는 곳이 파란 점으로 보여요. 오늘 지도에서는 다음에 갈 일정 핀이 반짝이고, 핀을 누르면 「여기로 길찾기」가 열려요. 도톤보리는 크게, 신사이바시는 따로 나눴어요.']] },
   { v: '7.3', d: '2026-11-27', title: '동선 지도를 다시 다듬었어요', items: [
     ['globe', 'var(--sky)', '하루 전체는 구역 이름표로', '「하루 전체」 지도는 「USJ 3–19」처럼 구역마다 이름표 하나로 묶어 보여요. 이름표를 누르면 그 구역 지도로 들어가요. 역·숙소는 작은 점이에요.'],

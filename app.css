@@ -2215,3 +2215,77 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 @media (min-width:700px){.tkv-bot{max-width:560px;width:100%;margin-inline:auto}}
 /* 좁은 휴대폰 — QR이 첫 화면에 다 보이게 */
 @media (max-width:420px){.tp-route b{font-size:24px;white-space:nowrap}.tp-route{margin:8px 0 2px}.tpass .tp-fields{margin-top:6px;gap:5px 10px}}
+
+/* ===== 2026-12-23 일본어를 모르는 가족 눈높이 — 역 이름 나란히·크게 보여 주기·짧은 줄 ===== */
+.gosteps{gap:8px;padding-left:0}
+.gosteps .gs-walk{padding:2px 4px;color:var(--soft);font-weight:600}
+.gosteps .gs-rail{--lc:var(--sky);border-left:5px solid var(--lc);border-radius:12px;background:var(--fill);padding:9px 12px 10px;display:grid;gap:5px}
+.gs-line{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.gs-line b{font-size:15px;font-weight:800}
+.gs-line span{font-size:13.5px;font-weight:700;color:#fff;background:var(--lc);border-radius:6px;padding:1px 7px}
+.gs-line small{color:var(--soft);font-size:13px;margin-left:auto}
+.gs-row{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:6px;align-items:baseline}
+.gs-row>em{font-style:normal;font-weight:800;font-size:15px}
+.gs-row>small{color:var(--soft);font-size:13px;font-weight:700;white-space:nowrap}
+.stn{display:flex;flex-wrap:wrap;align-items:baseline;gap:1px 7px;min-width:0}
+.stn b{font-size:15.5px}
+.stn span{font-size:17px;font-weight:800;word-break:keep-all}
+.stn i{font-style:normal;font-size:12.5px;font-weight:800;border:1.5px solid var(--lc,var(--sky));border-radius:6px;padding:0 5px;line-height:1.45}
+.gs-dir{font-size:13.5px;color:var(--soft);padding-left:52px}
+.gs-dir b{font-size:15px;color:var(--ink)}
+.gs-card{font-size:14px;font-weight:600;background:color-mix(in srgb,var(--sun) 18%,var(--card));border-radius:12px;padding:9px 12px}
+.pt{display:block;position:relative;padding-left:14px}
+.pt+.pt{margin-top:5px}
+.pt::before{content:"";position:absolute;left:2px;top:.62em;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.45}
+.tl-card .tl-x .pt+.pt{margin-top:3px}
+.tl-card .tl-tip{color:#8F5B00;font-weight:600;margin-top:6px}
+.tl-card.fold .tl-x .pt:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-more{font-size:13px;font-weight:700;color:var(--coral-ink,#C2410C);margin-top:7px}
+.iv-pts>div{font-size:15px;line-height:1.55}
+.iv-pts.tip>div{color:#8F5B00}
+.pt-more{margin-top:6px}.pt-more>summary{min-height:40px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--coral-ink,#C2410C);cursor:pointer;list-style:none}
+.pt-more>summary::after{content:" ▾"}.pt-more[open]>summary{display:none}
+.iv-late{background:color-mix(in srgb,var(--coral) 11%,var(--card));border-radius:14px;padding:11px 14px;margin:0 0 12px;font-size:15px;line-height:1.5}
+.iv-late>b{display:block;margin-bottom:4px;color:var(--coral-ink,#C2410C)}
+.iv-pts+.iv-rows,.iv-say+.iv-rows,.iv-go-sec+.iv-rows{margin-top:14px}
+.iv-ja button{font-size:19px;font-weight:800;text-align:left;text-decoration:underline;text-underline-offset:4px;text-decoration-color:color-mix(in srgb,var(--sky) 60%,transparent);min-height:36px}
+.iv-ja small{display:block;color:var(--soft);font-weight:600;font-size:13px}
+.iv-fold{margin-top:12px;border-radius:14px;background:var(--fill);padding:0 12px}
+.iv-fold>summary{min-height:48px;display:flex;align-items:center;font-size:15px;font-weight:700;cursor:pointer;list-style:none}
+.iv-fold>summary::-webkit-details-marker,.pt-more>summary::-webkit-details-marker{display:none}
+.iv-fold>summary::after{content:"▾";margin-left:auto;color:var(--soft)}
+.iv-fold[open]{padding-bottom:12px}.iv-fold[open]>summary::after{content:"▴"}
+.iv-fold .btn{background:var(--card)}
+.say-chip{min-width:0;max-width:100%}
+.say-chip[data-act="say-big"].on{background:color-mix(in srgb,var(--coral) 16%,var(--card));box-shadow:inset 0 0 0 2px var(--coral)}
+.say-big{margin:10px 0 4px;padding:16px 14px 12px;border-radius:18px;background:var(--card);box-shadow:inset 0 0 0 2px var(--coral);text-align:center;display:grid;gap:5px;justify-items:center}
+.say-big .sb-ja{font-size:clamp(25px,7.6vw,38px);font-weight:800;line-height:1.35;word-break:normal;line-break:strict;overflow-wrap:anywhere}
+.say-big .sb-rd{font-size:17px;font-weight:700;color:var(--coral-ink,#C2410C)}
+.say-big .sb-ko{font-size:15px;color:var(--soft)}
+.say-big .btn{margin-top:6px;min-height:46px}
+.say-big small{font-size:13px}
+.say-tabs{margin-bottom:10px}
+.say-now{font-size:14px;font-weight:700;margin:0 2px 2px}
+.sign-card{margin-bottom:10px}
+.sign{display:grid;grid-template-columns:minmax(108px,40%) minmax(0,1fr);gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.sign-card>b+.sign{border-top:0}
+.sign>span:first-child{font-size:20px;font-weight:800;word-break:keep-all;line-height:1.3}
+.sign b{display:block;font-size:15px}.sign small{color:var(--soft);font-size:13px}
+.ph-face.say-chip-row b{font-size:16px}
+.ph-face.say-chip-row .jp{font-size:15px;font-weight:600;color:var(--soft)}
+.ph-face.on{background:color-mix(in srgb,var(--coral) 10%,transparent)}
+.saybox>.say-big{position:sticky;top:70px;z-index:3}
+.nc-ja{display:block;font-size:15px;font-weight:700;color:var(--soft)}
+.nc-late{display:block;font-size:13.5px;font-weight:700;color:var(--coral-ink,#C2410C);margin-top:2px}
+.book-sec.shut>*:not(.sec-h){display:none!important}
+.book-sec.shut{margin-bottom:0}
+.book-sec .sec-h{min-height:56px;margin:0;padding:4px 0}
+.bk-fold{display:flex;align-items:center;gap:10px;min-height:52px;text-align:left;font:inherit;width:100%}
+.bk-fold>i{font-style:normal;color:var(--soft);font-size:22px;line-height:1;transform:rotate(90deg);transition:transform .2s}
+.book-sec.shut .bk-fold>i{transform:none}
+.book-sec.shut{border-bottom:1px solid var(--line)}
+.book-sec .sec-h h3{flex:1;min-width:0}
+:root[data-theme="dark"] .tl-card .tl-tip,:root[data-theme="dark"] .iv-pts.tip>div{color:#F2C46A}
+:root[data-theme="dark"] .tl-more,:root[data-theme="dark"] .pt-more>summary,:root[data-theme="dark"] .iv-late>b,:root[data-theme="dark"] .say-big .sb-rd,:root[data-theme="dark"] .nc-late{color:#FFA98A}
+.sign-h{font-size:16px;font-weight:800;margin:16px 2px 8px}
+.say-big .sb-ja,.tr-show[lang="ja"]{word-break:auto-phrase;text-wrap:balance}
