@@ -2322,3 +2322,7 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 .mn-rd{background:var(--fill);border-radius:14px;padding:11px 14px;margin:12px 0;font-size:15px;line-height:1.55}.mn-rd b{display:block;font-size:13px;color:var(--soft)}
 :root[data-theme="dark"] .mn-star{color:#FFA98A}
 body.sheet-open:has(.snav) .toast{bottom:auto} /* PC에서 창이 열린 동안 알림 띠가 위아래로 늘어나던 것(2026-12-23) */
+
+.mn-warn{font-size:14px;line-height:1.5;margin:0 0 6px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--sun) 18%,var(--card))}
+.mn-one{min-height:44px;padding:0 12px;font-size:14.5px;white-space:nowrap}
+.mn-alt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 4px}.mn-alt b{flex:1 0 100%;font-size:15px}

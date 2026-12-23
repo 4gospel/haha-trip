@@ -1787,28 +1787,35 @@ function ivPhrases(i) {
 /** 같은 날 바로 다음 일정(시간 있는 것, 건너뛴 것 빼고) */
 function swapNext(t, i) { if (isFixed(i)) return null; const n = live('items', t.id).filter(x => x.date === i.date && x.id !== i.id && !x.skip && x.time && x.time >= i.time).sort(byTime)[0]; return n && !isFixed(n) ? n : null; } // 시간이 정해진 일정과는 바꾸지 않음
 /* ---------- 메뉴와 주문 — 식당 일정의 menu 칸(2026-12-23 팀장님 「후쿠타로 메뉴와 주문 조언을 눌러서 볼 수 있게」) ----------
-   i.menu = { intro, how:[줄], tip:[줄], say:[[일본어, 읽기, 뜻]], src, at, list:[[묶음, [{k:뜻, ja, rd:읽기, d:설명, p:엔, star:꼬리표, q:권하는 개수}]]] } — 다른 식당도 이 칸만 채우면 됨. 고른 개수는 이 기기에만 */
+   i.menu = { intro, how:[줄], tip:[줄], say:[[일본어, 읽기, 뜻]], src, at, list:[[묶음, [{k:뜻, ja, rd:읽기, d:설명, p:엔, star:꼬리표, q:권하는 개수}]]] } — 다른 식당도 이 칸만 채우면 됨. 고른 개수는 이 기기에만
+   더: name 창 제목 · srcn 출처 이름 · warn 값 알림 · walk:1 가게마다 따로 사는 곳(담기 없이 줄마다 「말하기」) · alt:[추천 번호] 못 앉을 때 갈 곳 · 메뉴 줄의 from:1 「~부터」 · pt 값 글 · w 파는 가게 · say/srd 말할 때 글·읽기. 추천(recs)에도 같은 칸을 씀 */
+const menuOf = v => D.items[v] || D.recs[v];
+const menuName = i => (i.menu && i.menu.name) || i.pin || (i.title ? planName(i) : String(i.name || ''));
+const menuYen = (t, m) => m.pt ? esc(m.pt) : m.p ? comma(m.p) + unit(t.cur) + (m.from ? '~' : '') + ' <small>약 ' + comma(Math.round(toWon(t, m.p) / 100) * 100) + '원</small>' : '<small>값은 가게에서 봐요</small>';
+const menuJa = m => m.say || m.ja.replace(/（.*?）/g, '');
 const menuAll = i => ((i.menu && i.menu.list) || []).flatMap(g => g[1]);
 const menuCnt = i => { const sv = LS.get('menu.' + i.id, null), o = {}; menuAll(i).forEach(m => { const n = sv ? sv[m.ja] : m.q; if (n) o[m.ja] = n; }); return o; };
 const JA_N = ['', '一つ', '二つ', '三つ', '四つ', '五つ', '六つ', '七つ', '八つ', '九つ'], KO_N = ['', '히토츠', '후타츠', '밋츠', '욧츠', '이츠츠', '뭇츠', '나나츠', '얏츠', '코코노츠'];
 const menuChip = i => i.menu && i.menu.list && !i.done ? '<span class="tag menu-chip" role="button" tabindex="0" data-act="menu-open" data-v="' + esc(i.id) + '">🍽️ 메뉴·주문</span>' : '';
-function menuSum(t, i) { const c = menuCnt(i), l = menuAll(i).filter(m => c[m.ja]), n = l.reduce((a, m) => a + c[m.ja], 0), y = l.reduce((a, m) => a + c[m.ja] * m.p, 0), k = (t.members || []).length || 1;
+function menuSum(t, i) { const c = menuCnt(i), l = menuAll(i).filter(m => c[m.ja]), n = l.reduce((a, m) => a + c[m.ja], 0), y = l.reduce((a, m) => a + c[m.ja] * (m.p || 0), 0), k = (t.members || []).length || 1;
   return n ? '<b class="num">' + n + '개 · ' + comma(y) + unit(t.cur) + '</b><small>약 ' + manWon(toWon(t, y)) + (k > 1 ? ' · 한 사람 ' + comma(y / k) + unit(t.cur) : '') + '</small>' : '<b>아직 고르지 않았어요</b><small>＋를 눌러 담아요</small>'; }
 function menuOpen(t, i) {
   const M = i && i.menu; if (!M || !M.list) return; const c = menuCnt(i);
-  openSheet('<h2>🍽️ ' + esc(i.pin || planName(i)) + ' — 메뉴와 주문</h2>' + (M.intro ? '<p class="mn-intro">' + esc(M.intro) + '</p>' : '') +
+  openSheet('<h2>🍽️ ' + esc(menuName(i)) + ' — ' + (M.walk ? '먹거리와 주문' : '메뉴와 주문') + '</h2>' + (M.intro ? '<p class="mn-intro">' + esc(M.intro) + '</p>' : '') +
     ((M.how || []).length ? '<div class="mn-how"><b>주문은 이렇게</b><ol>' + M.how.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '') +
-    '<div class="mn-h"><b>메뉴 고르기</b><small>권하는 조합을 미리 담아 두었어요. ＋－로 바꿔요</small></div>' +
-    M.list.map(([g, l]) => '<div class="mn-g"><b>' + esc(g) + '</b>' + l.map(m => '<div class="mn-row' + (c[m.ja] ? ' on' : '') + '" data-ja="' + esc(m.ja) + '"><div class="mn-t"><b>' + esc(m.k) + (m.star ? ' <span class="mn-star">' + esc(m.star) + '</span>' : '') + '</b>' + (m.d ? '<small>' + esc(m.d) + '</small>' : '') + '<span lang="ja">' + esc(m.ja) + '</span><em class="num">' + comma(m.p) + unit(t.cur) + ' <small>약 ' + comma(Math.round(toWon(t, m.p) / 100) * 100) + '원</small></em></div>' +
-      '<div class="mn-n"><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="-1" aria-label="' + esc(m.k) + ' 하나 빼기">−</button><b class="num" aria-live="polite">' + (c[m.ja] || 0) + '</b><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="1" aria-label="' + esc(m.k) + ' 하나 더">＋</button></div></div>').join('') + '</div>').join('') +
+    '<div class="mn-h"><b>' + (M.walk ? '무엇을 먹을까요' : '메뉴 고르기') + '</b><small>' + (M.walk ? '「말하기」를 누르면 일본어가 크게 떠요. 그 가게에서 보여 줘요' : menuAll(i).some(m => m.q) ? '권하는 조합을 미리 담아 두었어요. ＋－로 바꿔요' : '먹고 싶은 것을 ＋로 담아요') + '</small></div>' + (M.warn ? '<p class="mn-warn">' + esc(M.warn) + '</p>' : '') +
+    M.list.map(([g, l]) => '<div class="mn-g"><b>' + esc(g) + '</b>' + l.map(m => '<div class="mn-row' + (c[m.ja] ? ' on' : '') + '" data-ja="' + esc(m.ja) + '"><div class="mn-t"><b>' + esc(m.k) + (m.star ? ' <span class="mn-star">' + esc(m.star) + '</span>' : '') + '</b>' + (m.w ? '<small>🏠 ' + esc(m.w) + '</small>' : '') + (m.d ? '<small>' + esc(m.d) + '</small>' : '') + '<span lang="ja">' + esc(m.ja) + '</span><em class="num">' + menuYen(t, m) + '</em></div>' +
+      (M.walk ? '<button class="btn mn-one" data-act="menu-one" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" aria-label="' + esc(m.k) + ' 말하기">🗣️ 말하기</button></div>' :
+      '<div class="mn-n"><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="-1" aria-label="' + esc(m.k) + ' 하나 빼기">−</button><b class="num" aria-live="polite">' + (c[m.ja] || 0) + '</b><button data-act="menu-n" data-v="' + esc(i.id) + '" data-j="' + esc(m.ja) + '" data-d="1" aria-label="' + esc(m.k) + ' 하나 더">＋</button></div></div>')).join('') + '</div>').join('') +
     ((M.tip || []).length ? '<div class="iv-sec iv-pts tip"><b>' + ic('bulb') + '알아 두면 좋아요</b><div>' + ptsHtml(M.tip, t.country) + '</div></div>' : '') +
     ((M.say || []).length ? '<div class="iv-sec iv-say"><b>🗣️ 가게에서 쓸 말 <small class="muted">' + sayHint + '</small></b>' + sayChips(M.say) + '</div>' : '') +
-    (M.src ? '<p class="muted small">메뉴·값은 <a href="' + esc(M.src) + '" target="_blank" rel="noopener">가게 공식 메뉴판</a>' + (M.at ? '(' + esc(md(M.at)) + ' 확인)' : '') + ' — 가게에서 달라질 수 있어요</p>' : '') +
-    '<div class="mn-bar"><div class="mn-sum">' + menuSum(t, i) + '</div><button class="btn pri" data-act="menu-show" data-v="' + esc(i.id) + '">주문 보여 주기</button></div>');
+    (M.src ? '<p class="muted small">메뉴·값은 <a href="' + esc(M.src) + '" target="_blank" rel="noopener">' + esc(M.srcn || '가게 공식 메뉴판') + '</a>' + (M.at ? '(' + esc(md(M.at)) + ' 확인)' : '') + ' — 가게에서 달라질 수 있어요</p>' : '') +
+    ((M.alt || []).some(x => D.recs[x] && D.recs[x].menu) ? '<div class="mn-alt"><b>🔁 못 앉으면</b>' + M.alt.filter(x => D.recs[x] && !D.recs[x].del && D.recs[x].menu).map(x => '<button class="btn" data-act="menu-open" data-v="' + esc(x) + '">' + esc(menuName(D.recs[x])) + ' 메뉴 ›</button>').join('') + '</div>' : '') +
+    (M.walk ? '' : '<div class="mn-bar"><div class="mn-sum">' + menuSum(t, i) + '</div><button class="btn pri" data-act="menu-show" data-v="' + esc(i.id) + '">주문 보여 주기</button></div>'));
 }
-function menuShow(t, i) {
-  const c = menuCnt(i), l = menuAll(i).filter(m => c[m.ja]); if (!l.length) return toast('메뉴를 하나 이상 담아 주세요');
-  const say = l.map(m => m.ja.replace(/（.*?）/g, '') + 'を' + (JA_N[c[m.ja]] || c[m.ja] + 'つ')).join('、') + '、お願いします', rd = l.map(m => m.rd + '오 ' + (KO_N[c[m.ja]] || c[m.ja])).join(', ') + ', 오네가이시마스';
+function menuShow(t, i, one) {
+  const one1 = one && menuAll(i).find(m => m.ja === one), c = one1 ? { [one]: one1.q || 1 } : menuCnt(i), l = menuAll(i).filter(m => c[m.ja]); if (!l.length) return toast('메뉴를 하나 이상 담아 주세요');
+  const say = l.map(m => menuJa(m) + 'を' + (JA_N[c[m.ja]] || c[m.ja] + 'つ')).join('、') + '、お願いします', rd = l.map(m => (m.srd || m.rd) + '오 ' + (KO_N[c[m.ja]] || c[m.ja])).join(', ') + ', 오네가이시마스';
   openSheet('<div class="mn-order"><div class="mn-oh" lang="ja">注文をお願いします</div><small>주문할게요 — 점원에게 이 화면을 보여 주세요</small><ul>' + l.map(m => '<li><span lang="ja">' + esc(m.ja) + '</span><b class="num">× ' + c[m.ja] + '</b><small>' + esc(m.k) + '</small></li>').join('') + '</ul></div><div class="mn-rd"><b>소리 내어 읽으면</b>' + esc(rd) + '</div>' +
     '<div class="sheet-acts"><button class="btn" data-act="menu-open" data-v="' + esc(i.id) + '">‹ 메뉴</button><button class="btn" data-act="ph-say" data-v="' + esc(say) + '" data-l="ja-JP">' + ic('speaker') + '듣기</button><button class="btn pri" data-act="sheet-close">닫기</button></div>');
 }
@@ -2003,7 +2010,7 @@ function wantView(t) {
       (inPlan.has(r.id) ? '<span class="pill hot">일정에 있음</span>' : '') + '</div>' +
       (r.desc ? (String(r.desc).length > 70 ? '<div class="tl-x" data-act="sf-tap"><p>' + esc(r.desc) + '</p></div><div class="tl-hint" data-act="sf-tap">눌러서 자세히 ▾</div>' : '<p>' + esc(r.desc) + '</p>') : '') +
       ((r.price || r.hours) ? '<div class="info">' + (r.price ? '<span>' + esc(r.price) + '</span>' : '') + (r.hours ? '<span>🕘 ' + esc(r.hours) + '</span>' : '') + '</div>' : '') +
-      '<div class="acts">' + (r.kind !== '팁' ? '<button class="btn navy" data-act="rec-add" data-v="' + esc(r.id) + '">' + ic('plus') + '일정에 넣기</button><a class="btn" href="' + esc(mapUrl(r.map || r.name)) + '" target="_blank" rel="noopener">' + ic('pin') + '지도</a>' + nvA(nvPlace(r.name + (isKR(t) ? '' : ' ' + cityOf(t))), 'btn nv-o', '<span class="nvlogo">N</span>네이버') : '') +
+      '<div class="acts">' + (r.menu && r.menu.list ? '<button class="btn pri" data-act="menu-open" data-v="' + esc(r.id) + '">🍽️ 메뉴·주문</button>' : '') + (r.kind !== '팁' ? '<button class="btn navy" data-act="rec-add" data-v="' + esc(r.id) + '">' + ic('plus') + '일정에 넣기</button><a class="btn" href="' + esc(mapUrl(r.map || r.name)) + '" target="_blank" rel="noopener">' + ic('pin') + '지도</a>' + nvA(nvPlace(r.name + (isKR(t) ? '' : ' ' + cityOf(t))), 'btn nv-o', '<span class="nvlogo">N</span>네이버') : '') +
       (safeUrl(r.link) ? '<a class="btn" href="' + esc(r.link) + '" target="_blank" rel="noopener">' + ic('link') + '누리집</a>' : '') +
       '<button class="btn" data-act="rec-edit" data-v="' + esc(r.id) + '">고치기</button></div></div>';
   }).join('') + '</div>' : '<div class="card empty"><div class="art">⭐</div><b>추천 자료가 없어요</b>가 보고 싶은 명소·맛집을 모아 두세요.</div>';
@@ -3889,9 +3896,10 @@ document.addEventListener('click', e => {
     'tr-say': () => { const S = trState(), L = trLang(t); speak(S.out, S.dir === 'ko' ? L[2] : KO[2]); },
     'tr-sayq': () => speak(v, 'ja-JP'),
     'say-big': () => sayBig(el),
-    'menu-open': () => menuOpen(t, D.items[v]),
-    'menu-show': () => menuShow(t, D.items[v]),
-    'menu-n': () => { const i = D.items[v]; if (!i) return; const c = menuCnt(i), j = el.dataset.j, n = Math.max(0, Math.min(9, (c[j] || 0) + Number(el.dataset.d))); c[j] = n; LS.set('menu.' + i.id, c);
+    'menu-open': () => menuOpen(t, menuOf(v)),
+    'menu-one': () => menuShow(t, menuOf(v), el.dataset.j),
+    'menu-show': () => menuShow(t, menuOf(v)),
+    'menu-n': () => { const i = menuOf(v); if (!i) return; const c = menuCnt(i), j = el.dataset.j, n = Math.max(0, Math.min(9, (c[j] || 0) + Number(el.dataset.d))); c[j] = n; LS.set('menu.' + i.id, c);
       const r = el.closest('.mn-row'); r.classList.toggle('on', n > 0); r.querySelector('.mn-n b').textContent = n; const q = $('#sheet .mn-sum'); if (q) q.innerHTML = menuSum(t, i); },
     'ja-show': () => { const i = D.items[v]; if (!i || !i.ja) return; const ask = i.ja + 'はどこですか？';
       openSheet('<div class="tr-show" lang="ja">' + esc(ask) + '</div><div class="muted" style="text-align:center;margin:8px 0">' + esc(i.pin || planName(i)) + ' 어디예요?</div>' + (i.addr ? '<div class="card" style="text-align:center"><small class="muted">주소</small><div lang="ja" style="font-size:18px;font-weight:700;margin-top:4px">' + esc(i.addr) + '</div></div>' : '') +
@@ -4648,8 +4656,10 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
-  { v: '10.4', d: '2026-12-23', title: '메뉴를 고르고 일본어로 주문해요', items: [
-    ['food', 'var(--coral)', '후쿠타로 메뉴와 주문 도움', '12월 30일 저녁 후쿠타로 일정에서 「메뉴·주문」을 누르면 메뉴 설명과 값이 우리말로 나와요. 먹을 것을 담으면 네 명 값이 저절로 계산되고, 「주문 보여 주기」를 누르면 일본어 주문이 크게 떠서 점원에게 보여 주면 돼요.']] },
+  { v: '10.5', d: '2026-12-23', title: '메뉴를 고르고 일본어로 주문해요', items: [
+    ['food', 'var(--coral)', '식당마다 메뉴와 주문 도움', '일정의 식당 카드에서 「메뉴·주문」을 누르면 메뉴 설명과 값이 우리말로 나와요. 먹을 것을 담으면 합계가 저절로 계산되고, 「주문 보여 주기」를 누르면 일본어 주문이 크게 떠서 점원에게 보여 주면 돼요.'],
+    ['bag', 'var(--sun)', '시장과 간식도 말하기 쉽게', '구로몬 시장, 니시키 시장, 타코야키, 닌텐도 간식은 먹을 것마다 「말하기」를 누르면 일본어가 크게 떠요.'],
+    ['recs', 'var(--mint)', '후쿠타로에 못 앉으면', '지보, 다루마, 미즈노의 메뉴도 넣었어요. 후쿠타로 메뉴 창 아래나 「가고 싶은 곳」에서 볼 수 있어요.']] },
   { v: '10.3', d: '2026-12-23', title: '일본어를 몰라도 편하게', items: [
     ['speaker', 'var(--coral)', '누르면 크게 보여 줘요', '일정마다 거기서 쓸 말을 골라 두었어요. 누르면 소리가 나고 일본어가 크게 떠요. 말하기 어려우면 화면을 그대로 보여 주세요. 번역기 아래 「바로 쓰는 말」·「표지판 읽기」도 인터넷 없이 돼요.'],
     ['route', 'var(--sky)', '전광판과 똑같은 역 이름', '전철 길에 역 이름을 일본어와 역 번호로 나란히 적고, 어느 쪽 열차인지, ICOCA로 찍어야 하는 노선인지 알려 드려요.'],
