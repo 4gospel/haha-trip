@@ -2388,3 +2388,4 @@ body.map-open .topbar{visibility:hidden}
 .sos-if details[open] summary{font-weight:700}.sos-if details[open] summary::after{content:"▴"}
 .sos-if summary span{font-size:20px;flex:none;width:26px;text-align:center}
 .sos-if ol{margin:0 0 12px;padding-left:24px;display:grid;gap:7px;font-size:15px;line-height:1.55;color:var(--ink);word-break:keep-all}
+.tk-how{margin:0;padding-left:1.4em;display:grid;gap:10px;line-height:1.6;word-break:keep-all}

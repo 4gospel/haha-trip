@@ -1475,7 +1475,7 @@ function tkBadge(i, small) {
   const b = i && i.tk && D.bookings[i.tk.b]; if (!b || b.del) return '';
   const lb = i.tk.label, col = tkColor(b, lb), l = tkList(b).filter(q => tkLabel(b, q) === lb && tkSees(q));
   const cls = 'tk-badge' + (small ? ' sm' : '') + (l.length ? '' : ' wait');
-  if (!l.length) return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-add" data-v="' + esc(b.id) + '"><i>' + (b.tkWait ? '⏳' : '＋') + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + (b.tkWait ? '발급 전' : '티켓 넣기') + '</em>') + '</span>';
+  if (!l.length) return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-add" data-v="' + esc(b.id) + '"><i>' + (b.tkWait ? (tkSite(b) ? '📱' : '⏳') : '＋') + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + (b.tkWait ? tkWaitNm(b) : '티켓 넣기') + '</em>') + '</span>';
   const n = l.some(tkFam) ? '가족 1장' : tkAll() ? l.length + '명' : '내 티켓';
   return '<span class="' + cls + '" role="button" tabindex="0" style="--wc:' + col + '" data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '" aria-label="' + esc(lb + ' 티켓 보기') + '"><i>' + tkIcon(b, lb) + '</i><b>' + esc(lb) + '</b>' + (small ? '' : '<em>' + n + ' · 보기</em>') + '</span>';
 }
@@ -2479,8 +2479,8 @@ function tkWallet(t, page) {
       '<div class="aw-h"><span class="aw-ic">' + tkIcon(e.b, e.lb) + '</span><span class="aw-lb"><b>' + esc(e.lb) + '</b>' + (w2 => w2 ? '<small>' + esc(w2) + '</small>' : '')(tkWhere(t, e.b, e.lb, e.q)) + '</span>' + (e.b.date === t0 ? '<em class="aw-today">오늘</em>' : '') + '<span class="aw-d"><small>날짜</small><b class="num">' + esc(e.b.date ? md(e.b.date) : '') + '</b></span></div>' +
       (art ? '<div class="aw-strip"></div>' : '') +
       '<div class="aw-pf"><small>' + esc(e.b.provider || e.b.kind || '') + '</small><b>' + esc(e.b.title) + '</b></div>' +
-      '<div class="aw-fs">' + fld('이름', esc(e.q && tkFam(e.q) ? '가족 모두 · 한 장' : tkNm(who))) + fld('시간', '<span class="num">' + esc(when || '—') + '</span>') + (e.miss ? fld('상태', e.b.tkWait ? '발급 전' : '아직 없음') : e.q.code ? fld('번호', '<span class="num">' + esc(e.q.code) + '</span>') : fld('상태', has ? '저장됨' : '받는 중')) + '</div>' +
-      '<div class="aw-qr">' + (e.miss ? '<span class="aw-miss">' + (e.b.tkWait ? '⏳ ' + esc(e.b.tkWait) : '＋ 눌러서 티켓 넣기') + '</span>' : '<i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 5.5h2v2h-2zM16.5 5.5h2v2h-2zM5.5 16.5h2v2h-2zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 18h2v3h-2z" fill="currentColor"/></svg></i><span>' + (has ? '눌러서 크게 보기' : '받는 중이에요') + '</span>') + '</div></button>';
+      '<div class="aw-fs">' + fld('이름', esc(e.q && tkFam(e.q) ? '가족 모두 · 한 장' : tkNm(who))) + fld('시간', '<span class="num">' + esc(when || '—') + '</span>') + (e.miss ? fld('상태', e.b.tkWait ? tkWaitNm(e.b) : '아직 없음') : e.q.code ? fld('번호', '<span class="num">' + esc(e.q.code) + '</span>') : fld('상태', has ? '저장됨' : '받는 중')) + '</div>' +
+      '<div class="aw-qr">' + (e.miss ? '<span class="aw-miss">' + (e.b.tkWait ? (tkSite(e.b) ? '📱 ' : '⏳ ') + esc(e.b.tkWait) : '＋ 눌러서 티켓 넣기') + '</span>' : '<i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 5.5h2v2h-2zM16.5 5.5h2v2h-2zM5.5 16.5h2v2h-2zM14 14h3v3h-3zM18 18h3v3h-3zM18 14h3v2h-3zM14 18h2v3h-2z" fill="currentColor"/></svg></i><span>' + (has ? '눌러서 크게 보기' : '받는 중이에요') + '</span>') + '</div></button>';
   };
   let h = '<div class="sec wl"><div class="sec-h"><h3 class="ih">' + ib('wallet', 'var(--c-관광)', 1) + esc(tkNm(who)) + ' 지갑' + '</h3><span class="muted small">인터넷 없이도 열려요</span></div>' +
     (!tkAll() ? '' : '<div class="wl-who">' + mem.map(m => '<button class="' + (m === who ? 'on' : '') + '" data-act="tk-who" data-v="' + esc(m) + '">' + av(m, 28) + '<span>' + esc(tkNm(m)) + '</span><em class="num">' + all.filter(e => (e.q.who === m || tkFam(e.q)) && !tkPast(e)).length + '</em></button>').join('') + '</div>');
@@ -2495,7 +2495,7 @@ function tkStrip(t, b) {
   if (!l.length && !need.length) return b.kind === '숙소' || b.kind === '보험' || b.kind === '주차' || b.noTk ? '' : '<button class="tk-add" data-act="tk-add" data-v="' + esc(b.id) + '">' + ic('plus') + '사람마다 티켓(QR) 넣기</button>';
   const lbs = [...new Set(need.concat(l.map(q => tkLabel(b, q))))], n = tkAll() ? ((D.trips[b.trip] || {}).members || [1, 2, 3, 4]).length : 1;
   return '<div class="tk-strip">' + lbs.map(lb => { const c = l.filter(q => tkLabel(b, q) === lb).length;
-    return '<button class="tk-lb" style="--wc:' + tkColor(b, lb) + '" ' + (c ? 'data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '"' : 'data-act="tk-add" data-v="' + esc(b.id) + '"') + '><span>' + tkIcon(b, lb) + '</span><b>' + esc(lb) + '</b><em class="num">' + (!c && b.tkWait ? '발급 전' : l.some(q => tkFam(q) && tkLabel(b, q) === lb) ? '가족 1장' : c + '/' + n) + '</em></button>'; }).join('') +
+    return '<button class="tk-lb" style="--wc:' + tkColor(b, lb) + '" ' + (c ? 'data-act="tk-gate" data-v="' + esc(b.id) + '" data-label="' + esc(lb) + '"' : 'data-act="tk-add" data-v="' + esc(b.id) + '"') + '><span>' + tkIcon(b, lb) + '</span><b>' + esc(lb) + '</b><em class="num">' + (!c && b.tkWait ? tkWaitNm(b) : l.some(q => tkFam(q) && tkLabel(b, q) === lb) ? '가족 1장' : c + '/' + n) + '</em></button>'; }).join('') +
     '<button class="tk-edit" data-act="tk-add" data-v="' + esc(b.id) + '" aria-label="티켓 넣기·고치기">' + ic('pen') + '</button></div>';
 }
 /* 오늘 화면 — 지금 쓸 티켓 (애플 지갑이 때맞춰 표를 띄우듯) */
@@ -2676,9 +2676,18 @@ async function tkEditOne(bid, k) {
     };
   });
 }
+/* 현장 발권(팀장님 2026-12-29) — tkWait가 「현장 발권」으로 시작하는 예약: 캡처가 안 되는 표(라피트 QR은 60초마다 바뀜). 누르면 여는 순서 b.tkHow */
+const tkSite = b => /^현장 발권/.test((b && b.tkWait) || '');
+const tkWaitNm = b => tkSite(b) ? '현장 발권' : '발급 전';
+function tkSiteSheet(b) {
+  openSheet('<h2>📱 현장 발권 · ' + esc((b.tkNeed || [])[0] || b.title) + '</h2><p class="muted">' + esc(b.title) + '</p>' +
+    '<div class="card"><ol class="tk-how">' + (b.tkHow || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' +
+    '<div class="stack" style="margin-top:14px"><button class="btn pri big" data-act="sheet-close">알겠어요</button><button class="btn" data-act="tk-add-photo" data-v="' + esc(b.id) + '">티켓 칸 고치기</button></div>');
+}
 /* 넣기·고치기 — 사진 여러 장을 한꺼번에, 장마다 누구 표·무슨 표인지 고름 */
-async function tkAdd(bid) {
+async function tkAdd(bid, photo) {
   const b = D.bookings[bid]; if (!b) return;
+  if (!photo && tkSite(b) && !tkList(b).length) return tkSiteSheet(b);
   const t = D.trips[b.trip] || {}, mem = (tkAll() ? (t.members || []).slice() : [ME]).concat(TK_FAM);
   const l = tkList(b), sug = [...new Set((b.tkNeed || []).concat(TK_SUGGEST[b.kind] || TK_SUGGEST.기타))];
   const imgs = await Promise.all(l.map(q => tkGet(q.file)));
@@ -2743,7 +2752,7 @@ function passPage(t) {
 }
 function tkPick(t) {
   const bk = live('bookings', t.id).filter(b => !['숙소', '보험', '주차'].includes(b.kind)).sort((a, b) => ((a.date || '9') + (a.time || '')).localeCompare((b.date || '9') + (b.time || '')));
-  openSheet('<h2>어느 예약의 티켓인가요?</h2><div class="stack">' + bk.map(b => { const [icn, col] = BK[b.kind] || BK.기타; return '<button class="row" data-act="tk-add" data-v="' + esc(b.id) + '">' + ib(icn, col, 1) + '<span class="body"><div class="t">' + esc(b.title) + '</div><div class="m">' + esc([b.date ? md(b.date) : '날짜 미정', b.provider, tkList(b).length ? tkList(b).length + '장 들어 있음' : b.tkWait ? '발급 전' : ''].filter(Boolean).join(' · ')) + '</div></span></button>'; }).join('') +
+  openSheet('<h2>어느 예약의 티켓인가요?</h2><div class="stack">' + bk.map(b => { const [icn, col] = BK[b.kind] || BK.기타; return '<button class="row" data-act="tk-add" data-v="' + esc(b.id) + '">' + ib(icn, col, 1) + '<span class="body"><div class="t">' + esc(b.title) + '</div><div class="m">' + esc([b.date ? md(b.date) : '날짜 미정', b.provider, tkList(b).length ? tkList(b).length + '장 들어 있음' : b.tkWait ? tkWaitNm(b) : ''].filter(Boolean).join(' · ')) + '</div></span></button>'; }).join('') +
     '<button class="newtrip" data-act="booking-new">' + ic('plus') + '새 예약부터 적기</button></div><div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>');
 }
 function walletPage(t) {
@@ -3973,6 +3982,7 @@ document.addEventListener('click', e => {
     'tf-chk-reset': () => { LS.set('tfChk.' + t.id, {}); render(); },
     'refund-open': () => { UI.wseg = 'refund'; go(tripUrl(t.id, 'pass')); },
     'tk-add': () => tkAdd(v),
+    'tk-add-photo': () => tkAdd(v, 1),
     'spend-new': () => editRec('spend', t, { pay: LS.get('lastPay', '카드'), share: '함께', date: (today() >= t.start && today() <= t.end) ? today() : t.start, cur: t.cur, cat: '식사', payer: (t.members || []).includes(ME) ? ME : '', split: (t.members || []).slice() }, { focus: 'amount' }),
     'spend-edit': () => editRec('spend', t, D.spends[v]),
     'check-new': () => { const k = UI.prepTab || ''; editRec('check', t, { cat: k === 'todo' ? '출발 전' : k.startsWith('p:') ? '옷' : '기타', who: '', owner: k.startsWith('p:') ? k.slice(2) : '' }); },
@@ -4708,6 +4718,8 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '11.0', d: '2026-12-29', title: '라피트 표는 현장 발권이에요', items: [
+    ['ticket', 'var(--coral)', '티켓에 「현장 발권」으로 보여요', '라피트 QR은 60초마다 바뀌어서 캡처한 그림은 안 돼요. 지갑의 라피트 표를 누르면 개찰구 앞에서 여는 순서가 나와요.']] },
   { v: '10.9', d: '2026-12-28', title: '떠나기 전 마지막 점검을 마쳤어요', items: [
     ['sos', 'var(--coral)', '「이럴 땐 이렇게」가 생겼어요', '「도움이 필요해요」를 열면 비행기가 늦을 때, 여권을 잃어버렸을 때, 숙소 문이 안 열릴 때처럼 열두 가지 일의 할 일이 순서대로 나와요. 인터넷이 없어도 열려요.'],
     ['globe', 'var(--sky)', '날씨 주의를 먼저 알려요', '12월 31일 오후 비와 1월 1일 강한 바람처럼 꼭 알아 둘 것이 전날 저녁부터 「오늘」 맨 위에 나와요.'],
