@@ -84,8 +84,10 @@ const pd = s => { const [y, m, d] = String(s).split('-').map(Number); return new
 const ymd = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
 const today = () => ymd(new Date());
 /** 여행 하루 — 새벽 0~4시는 아직 전날(스파월드 뒤 택시·그믐밤처럼 자정을 넘긴 일정이 「지금 · 다음」에서 사라지던 것, 2026-11-29). thm()은 그때 「24:30」처럼 셈 */
-const tday = () => { const d = new Date(); return d.getHours() < 4 ? ymd(new Date(d.getTime() - 864e5)) : ymd(d); };
-const thm = () => { const d = new Date(), h = d.getHours(); return String(h < 4 ? h + 24 : h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/** 떠나는 날 새벽 0~4시는 전날이 아니라 그날(2026-12-28 출발 전 점검: 새벽 3시 반에 집을 나서며 열면 「내일 비행기」「오늘 일정을 다 마쳤어요」가 뜨던 것) */
+const lateNight = () => { const d = new Date(); return d.getHours() < 4 && !Object.values(D.trips || {}).some(t => t && !t.del && t.start === ymd(d)); };
+const tday = () => { const d = new Date(); return lateNight() ? ymd(new Date(d.getTime() - 864e5)) : ymd(d); };
+const thm = () => { const d = new Date(), h = d.getHours(); return String(lateNight() ? h + 24 : h).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const hm = () => { const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const md = s => { if (!s) return ''; const d = pd(s); return (d.getMonth() + 1) + '/' + d.getDate() + '(' + WK[d.getDay()] + ')'; };
 const dayDiff = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
@@ -620,7 +622,9 @@ async function loadInfo(t) {
 /* 일정 카드 시각 아래 날씨(팀장님 2026-11-28) — 일정 자리마다(0.1도 칸 ≈ 10km: 오사카·교토·아라시야마·공항이 따로) 그 시각의 예보
    Open-Meteo 한 번 부름에 여러 자리 · 30분마다 새로 · 여행 날짜 몫만 이 기기에 남겨 인터넷이 끊겨도 보임 · 예보가 없는 날(16일 밖)은 안 보임 */
 const WXH = {};
-const wxCell = i => i.lat != null && i.lng != null && i.lat !== '' ? (Math.round(i.lat * 10) / 10).toFixed(1) + ',' + (Math.round(i.lng * 10) / 10).toFixed(1) : '';
+const wxNear = i => i.lat != null && i.lat !== '' ? i : (i.zone && Object.values(D.items || {}).find(x => x && !x.del && x.trip === i.trip && x.zone === i.zone && x.lat != null && x.lat !== '')) || (i.cc === 'KR' && Object.values(D.items || {}).find(x => x && !x.del && x.trip === i.trip && x.cc === 'KR' && x.lat != null && x.lat !== '')) || i; // 자리를 모르는 주차장도 같은 구역 날씨로(인천 새벽이 오사카 7°로 나오던 것, 2026-12-28)
+const wxCell = i0 => { const i = wxNear(i0); return wxCell0(i); };
+const wxCell0 = i => i.lat != null && i.lng != null && i.lat !== '' ? (Math.round(i.lat * 10) / 10).toFixed(1) + ',' + (Math.round(i.lng * 10) / 10).toFixed(1) : '';
 async function wxItemsLoad(t) {
   const k = 'wxh.' + t.id; let c = WXH[t.id] || (WXH[t.id] = LS.get(k, null) || { at: 0, g: {} });
   if (Date.now() - (c.at || 0) < 30 * 60 * 1000 || c.busy) return;
@@ -1214,6 +1218,7 @@ function todayTab(t) {
   h += heroCard(t, ph === 'before' ? '' : 'mini');
   if (!(/first|during|last/.test(ph) && LS.get('offlineAt', 0) && !LS.get('ofLeft', 0))) h += ofLine(t); // 여행 중엔 준비가 끝났으면 감춤
   h += newYearCard(today(), t);
+  h += cautionCard(t, t0);
   h += flightEveCard(t, t0);
   if (thm() >= '20:00' && !live('notes', t.id).some(n => (n.date || '') === t0 && (n.by === ME || n.owner === ME))) h += '<div class="sec"><button class="alert" style="--cc:var(--pink)" data-act="note-new">' + ib('pen', 'var(--pink)') + '<span><b>📔 오늘 하루 한 줄 남기기</b><span>가장 좋았던 것 하나 · 사진 한 장 — 나중에 「추억」에서 다시 봐요</span></span></button></div>'; // 밤 8시부터, 오늘 일기가 아직 없을 때
   h += tkTodayCard(t);
@@ -1224,7 +1229,8 @@ function todayTab(t) {
     const list = live('items', t.id).filter(i => i.date === t0 && !i.skip).sort(byTime);
     const now = thm(); const next = list.filter(i => !i.done && (i.time || '99') >= now.slice(0, 5));
     const cur = list.filter(i => !i.done && i.time && i.time < now.slice(0, 5)).slice(-1)[0]; // 이미 시작했고 아직 다녀오지 않은 것 = 지금(UX 전문가)
-    const show = (cur ? [cur] : []).concat(next.length ? next : list.filter(i => !i.done && i !== cur)).slice(0, 3);
+    const show = (cur ? [cur] : []).concat(next).slice(0, 3); // 하루 마지막 일정 뒤에 아침 일정이 「다음」처럼 붙던 것(2026-12-28)
+    const tmr = next.length || t0 >= t.end ? [] : (d2 => live('items', t.id).filter(i => i.date === d2 && !i.skip && !i.done).sort(byTime).slice(0, 2))(ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)));
     const mins = s2 => { const m = String(s2 || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
     const nx = next[0], left = nx && mins(nx.time) != null ? mins(nx.time) - mins(now) : null;
     const leftTx = left === 0 ? '곧' : left != null && left > 0 ? (left >= 60 ? Math.floor(left / 60) + '시간' + (left % 60 ? ' ' + left % 60 + '분' : '') : left + '분') + ' 뒤' : '';
@@ -1232,8 +1238,8 @@ function todayTab(t) {
     const nxGo = nx && nx.place ? (u => '<a class="btn pri nc-go" href="' + esc(u) + '"' + (/^https:/.test(u) ? ' target="_blank" rel="noopener"' : '') + '>' + ic('route') + '다음 「' + esc(nx.pin || planName(nx)) + '」까지 길찾기</a>')(goTo(t, nx.place, nx)) + (drives(t, nx) ? kkBtn(nx, nx.place, 'nc-kk') : '') : ''; // 운전 여행이면 카카오내비도
     const nowLine = (cur || nx) ? '<div class="now-card">' + (cur ? '<div class="nc-row"><span class="nc-ic now">' + ic('walk') + '</span><span class="nc-tx"><small>지금</small><b>' + esc(cur.title) + '</b></span></div>' : '') + (nx ? '<div class="nc-row"><span class="nc-ic next">' + ic('pin') + '</span><span class="nc-tx"><small>다음 · <span class="num">' + esc(nx.time || '') + '</span></small><b>' + esc(nx.title) + '</b>' + (nx.ja ? '<span class="nc-ja" lang="ja">' + esc(nx.ja) + '</span>' : '') + (nx.late ? '<span class="nc-late">⏰ ' + esc(ptsOf(nx.late)[0]) + '</span>' : '') + '</span>' + (leftTx ? '<em class="nc-left">' + leftTx + '</em>' : '') + '</div>' : '') + nxGo + '</div>' : '';
     h += '<div class="sec now-sec"><div class="sec-h"><h3 class="ih"><img class="h-art" src="img/clock.webp" alt="">지금 · 다음 일정</h3><span class="flex" style="gap:10px"><button class="linkbtn" data-act="late">⏱ 늦어졌어요</button><button class="linkbtn" data-act="tab" data-v="plan">오늘 전체</button></span></div>' +
-      nowLine + (show.length ? tlList(t, show, true) : '<div class="card empty"><div class="art">🎉</div><b>오늘 일정을 다 마쳤어요</b></div>') + '</div>';
-    if (tfOn(t) && t0 === t.end) { const tfl = tfList(t).filter(s => (s.tfSt || 'buy') === 'buy'); if (tfl.length) h += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="refund-open">' + ib('receipt', 'var(--coral)') + '<span><b>🧾 면세 환급 ' + tfl.length + '건 — 짐 부치기 전에 세관 확인</b><small>공항 체크인 로비 키오스크에 여권 · 산 물건은 기내 가방에 · 약 ' + comma(tfl.reduce((q, s) => q + tfTax(t, s), 0)) + '엔</small></span></button></div>'; } // 출국 날 알림(2026-12-07)
+      nowLine + (show.length ? tlList(t, show, true) : '<div class="card empty"><div class="art">🎉</div><b>오늘 일정을 다 마쳤어요</b></div>') + (tmr.length ? '<h4 class="tmr-h">🌙 내일 첫 일정 · ' + esc(md(tmr[0].date)) + '</h4>' + tlList(t, tmr) : '') + '</div>';
+    if (tfOn(t) && t0 === t.end) { const tfl = tfList(t).filter(s => (s.tfSt || 'buy') === 'buy'); if (tfl.length) h += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="refund-open">' + ib('receipt', 'var(--coral)') + '<span><b>🧾 면세 환급 ' + tfl.length + '건 — 짐 부치기 전에 세관 확인</b><small>공항 체크인 로비 키오스크에 여권 · 산 물건을 모두 가지고 있어야 해요 · 약 ' + comma(tfl.reduce((q, s) => q + tfTax(t, s), 0)) + '엔</small></span></button></div>'; } // 출국 날 알림(2026-12-07)
     { // 오늘 쓴 돈을 이날 예산(일정 값 × 사람 수 + 하루 간식·쇼핑 여유·예비비 — 이것이 빠져 막대가 늘 빨갛던 것, 2026-11-29)과 견줘 보기(2026-11-27)
       const nn0 = (t.members || []).length || 1, bg0 = budgetOf(t), plan0 = toWon(t, live('items', t.id).filter(i => i.date === t0).reduce((q, i) => q + itemCost(i), 0) * nn0) + Math.round(toWon(t, bg0.daily) * nn0 * (1 + bg0.pct / 100)), sp0 = spentWon(t, t0), pc = plan0 ? Math.round(sp0 / plan0 * 100) : 0;
       LATER_H += '<div class="sec"><button class="alert" style="--cc:var(--coral)" data-act="photo" data-v="receipt">' + ib('receipt', 'var(--coral)') + '<span><b>오늘 쓴 돈 ' + manWon(sp0) + (plan0 ? ' <small class="muted">/ 예산 약 ' + manWon(plan0) + '</small>' : '') + '</b>' +
@@ -2174,7 +2180,7 @@ const tfList = t => live('spends', t.id).filter(s => s.tf).sort((a, b) => (a.dat
 /** 돌려받을 세금 어림(엔) — 세금 포함 값 × 10/110(먹을 것 8/108) · 엔이 아니면 0 */
 function tfTax(t, s) { if ((s.cur || t.cur) !== 'JPY') return 0; const r = Number(s.tfRate) || (/식사|간식/.test(s.cat || '') ? 8 : 10); return Math.floor((Number(s.amount) || 0) * r / (100 + r)); }
 const TF_PH = [['免税でお願いします', '멘제-데 오네가이시마스', '면세로 해 주세요 (계산 전에)'], ['払い戻しはどうやって受け取りますか', '하라이모도시와 도-얏테 우케토리마스카', '환급은 어떻게 받나요?'], ['カードに返金できますか', '카-도니 헨킨 데키마스카', '카드로 돌려받을 수 있나요?'], ['レシートをください', '레시-토오 쿠다사이', '영수증 주세요'], ['税関の確認はどこですか', '제-칸노 카쿠닌와 도코데스카', '(공항) 세관 확인은 어디예요?']];
-const TF_CHK = [['bag', '면세로 산 물건은 모두 기내 가방·손에 — 부칠 가방에 넣지 않았어요'], ['pass', '물건을 산 사람의 여권을 모두 챙겼어요'], ['rcpt', '영수증(종이·앱 사진)을 한곳에 모았어요'], ['used', '먹거나 쓴 물건이 있으면 그 영수증은 따로 — 키오스크 말고 세관 직원에게 말해요'], ['first', '체크인(짐 부치기) 하기 전에 세관 확인부터 해요']];
+const TF_CHK = [['bag', '면세로 산 물건을 모두 가지고 있어요 — 캐리어에 넣었어도 아직 부치지 않았으면 돼요'], ['card', '돌려받을 카드를 등록했어요 — 영수증 QR·안내 종이대로(등록을 안 하면 확인을 받아도 돈이 안 들어와요)'], ['pass', '물건을 산 사람의 여권을 모두 챙겼어요'], ['rcpt', '영수증(종이·앱 사진)을 한곳에 모았어요'], ['used', '먹거나 쓴 물건이 있으면 그 영수증은 따로 — 키오스크 말고 세관 직원에게 말해요'], ['first', '체크인(짐 부치기) 하기 전에 세관 확인부터 해요'], ['liq', '확인이 끝나면 100ml 넘는 화장품·술은 캐리어에 넣어 부쳐요 — 들고 타면 보안 검색에서 버려야 해요']];
 function refundTab(t) {
   const L = tfList(t), n = (t.members || []).length || 1, end = t.end;
   const todo = L.filter(s => (s.tfSt || 'buy') === 'buy'), sum = L.filter(s => s.tfSt !== 'no' && s.tfSt !== 'paid').reduce((q, s) => q + tfTax(t, s), 0), got = L.filter(s => s.tfSt === 'paid').reduce((q, s) => q + tfTax(t, s), 0);
@@ -2195,8 +2201,8 @@ function refundTab(t) {
   // 3단계
   h += '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('route', 'var(--sky)', 1) + '이렇게 받아요 — 3단계</h3><span class="muted small">2026년 11월부터 바뀐 방식</span></div><div class="tf-steps">' +
     '<div class="tf-step"><i>1</i><div><b>살 때 — 가게에서</b><ul><li>같은 가게에서 같은 날, 세금 빼고 <b>5,000엔 이상</b>이면 면세가 돼요</li><li>계산할 때 <b>여권</b>을 보여 줘요(산 사람 본인 여권)</li><li>이제는 <b>세금까지 낸 값</b>으로 사요 — 그 자리에서 깎아 주지 않아요</li><li><b>「환급은 어떻게 받나요?」</b>를 꼭 물어보고 영수증을 챙겨요 (카드·앱·계좌·공항 현금 — 가게마다 달라요)</li></ul></div></div>' +
-    '<div class="tf-step"><i>2</i><div><b>여행 중</b><ul><li>면세로 산 물건은 일본에서 <b>먹거나 쓰지 않아요</b> — 하나라도 쓰면 그 영수증 전체를 못 받아요</li><li>뜯지 않아도 되지만, 쓰지만 않으면 돼요(예전처럼 특수 포장·50만 엔 한도·물건 종류 구분은 없어졌어요)</li><li>산 날부터 <b>90일 안에</b> 출국해야 해요</li><li>산 물건은 <b>기내 가방</b>에 모아 둬요</li></ul></div></div>' +
-    '<div class="tf-step"><i>3</i><div><b>출국 날 — 공항에서 짐 부치기 전에</b><ul><li>간사이공항 2터미널: <b>체크인 로비(보안검색장 쪽)</b>의 면세 키오스크에 <b>여권</b>을 대요</li><li>🟢 초록이면 끝 · 🔴 빨강이면 옆 세관 검사 자리에서 물건을 보여 줘요</li><li>키오스크 줄이 길면 <b>Visit Japan Web</b>으로 휴대폰에서 해도 돼요(간사이공항 가능, 미리 등록 · 로비의 세관 전용 Wi‑Fi)</li><li>그다음 체크인·짐 부치기 → 돈은 <b>가게가 정한 방법</b>으로 나중에 들어와요(수수료를 빼고 들어올 수 있어요)</li></ul></div></div></div>' +
+    '<div class="tf-step"><i>2</i><div><b>여행 중</b><ul><li>면세로 산 물건은 일본에서 <b>먹거나 쓰지 않아요</b> — 하나라도 쓰면 그 영수증 전체를 못 받아요</li><li>뜯지 않아도 되지만, 쓰지만 않으면 돼요(예전처럼 특수 포장·50만 엔 한도·물건 종류 구분은 없어졌어요)</li><li>산 날부터 <b>90일 안에</b> 출국해야 해요</li><li>산 물건은 <b>캐리어 맨 위</b>에 한데 모아 둬요 — 공항에서 짐을 부치기 전에 꺼내 보여 줄 수 있으면 돼요</li><li>영수증 QR이나 안내 종이로 <b>돌려받을 카드를 등록</b>해요 — 돈키호테는 J-TaxRefund 누리집에서, 카드로 받으면 수수료가 없어요(공항 현금은 10%쯤 떼요)</li></ul></div></div>' +
+    '<div class="tf-step"><i>3</i><div><b>출국 날 — 공항에서 짐 부치기 전에</b><ul><li>간사이공항 2터미널: <b>체크인 로비(보안검색장 쪽)</b>의 면세 키오스크에 <b>여권</b>을 대요</li><li>🟢 초록이면 끝 · 🔴 빨강이면 옆 세관 검사 자리에서 물건을 보여 줘요</li><li>키오스크 줄이 길면 <b>Visit Japan Web</b>으로 휴대폰에서 해도 돼요(간사이공항 가능, 미리 등록 · 로비의 세관 전용 Wi‑Fi)</li><li>확인이 끝나면 <b>100ml 넘는 화장품·술은 캐리어에</b> 넣고 체크인·짐 부치기 — 들고 타면 보안 검색에서 버려야 해요</li><li>돈은 <b>가게가 정한 방법</b>으로 나중에 들어와요(수수료를 빼고 들어올 수 있어요)</li></ul></div></div></div>' +
     '<div class="tf-links"><a class="btn" href="https://www.vjw.digital.go.jp/" target="_blank" rel="noopener">' + ic('link') + 'Visit Japan Web</a><a class="btn" href="https://services.digital.go.jp/en/visit-japan-web/news/20261102-01/" target="_blank" rel="noopener">' + ic('link') + '면세 공식 안내(영어)</a></div></div>';
   // 공항 점검
   const done = TF_CHK.filter(c => chk[c[0]]).length;
@@ -2438,7 +2444,7 @@ function tkEntries(t, who) {
   });
   return out;
 }
-const tkDay = () => ymd(new Date(Date.now() - 4 * 3600e3)); // 티켓의 「오늘」은 새벽 4시까지
+const tkDay = () => tday(); // 티켓의 「오늘」은 새벽 4시까지(떠나는 날 새벽은 그날)
 const tkPast = e => (e.b.date || '9') < tkDay();
 /** 그날 쓰는 표의 시각 — 이 표와 이어진 일정(i.tk)의 시간, 없으면 예약 시간 */
 function tkWhen(t, b, lb) { const it = live('items', t.id).find(i => i.tk && i.tk.b === b.id && i.tk.label === lb); return (it && it.time) || b.time || ''; }
@@ -2502,8 +2508,8 @@ function flightEveCard(t, t0) {
   if (home && now < '16:00') return out && !have ? '<div class="sec"><div class="card flight-eve"><b>🎫 돌아가는 탑승권이 나왔어요</b><ul><li>제주항공 앱 → 나의 예약에서 탑승권을 열어 화면 캡처 → 지갑에 넣기</li><li>안 나왔으면 앱에서 「모바일 체크인」</li></ul><button class="btn" data-act="tab" data-v="pass">지갑 열기</button></div></div>' : '';
   const bpTx = bo ? (have ? '🎫 탑승권 ' + ((t.members || []).length || 1) + '장이 지갑에 있는지 확인' : out ? '🎫 탑승권이 나왔어요 — 제주항공 앱 → 나의 예약에서 캡처 → 지갑에(안 나왔으면 모바일 체크인)' : '🎫 탑승권은 오늘 ' + bo.tm + '부터 나와요 → 캡처해서 지갑에') : '';
   const fi = flightInfo(fl) || {}, bp = (fl.qr || []).length || tkList(fl).length, nn = (t.members || []).length || 1, jp = t.country === 'JP', ab = abroad(t); // 사람 수·나라에 맞게(국내 여행에 여권·Visit Japan Web·엔화가 나오던 것, 2026-11-29)
-  const todo = home ? [bpTx || '📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + (t.cur === 'JPY' ? '엔화' : '현지 돈(' + unit(t.cur) + ')') + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
-    : [bpTx || '📱 온라인 체크인(열리면 보통 출발 하루 전) → 탑승권 ' + nn + '장 지갑에', ab ? '🛂 여권 ' + nn + '개' + (jp ? ' · Visit Japan Web QR 캡처' : '') : '🪪 신분증 ' + nn + '개(국내선은 신분증 필요)', '🔋 휴대폰·보조배터리 충전' + (ab ? ' · eSIM 켜는 법 확인' : ''), '🚗 주차 예약 문자 · 집 가스·창문', '⏰ 내일 새벽 출발 — 알람 맞추기'];
+  const todo = home ? [bpTx || '📱 온라인 체크인(열리면) → 탑승권 ' + nn + '장 지갑에', (jp ? '🧳 짐 싸기 — 면세로 산 것은 캐리어 맨 위에 모아요(내일 짐 부치기 전에 세관 확인)' : ab ? '🧳 짐 싸기 — 면세품·영수증은 따로(내일 세관에 보여 줘요)' : '🧳 짐 싸기 — 기내에 실을 것 따로'), '🔋 휴대폰·보조배터리 충전(보조배터리는 기내 가방)', (ab ? '💴 남은 ' + (t.cur === 'JPY' ? '엔화' : '현지 돈(' + unit(t.cur) + ')') + '로 내일 아침거리' : ''), (() => { const L3 = live('items', t.id).filter(i => i.date === tm).sort(byTime), co = L3.find(i => /체크아웃/.test(i.title || '')), go = L3.find(i => /^숙소 →/.test(i.title || '')); return '⏰ 내일 ' + [co && co.time + ' 짐 정리', go && go.time + ' 숙소 출발'].filter(Boolean).join(' · ') + ' — 알람 맞추기'; })()]
+    : [bpTx || '📱 온라인 체크인(열리면 보통 출발 하루 전) → 탑승권 ' + nn + '장 지갑에', ab ? '🛂 여권 ' + nn + '개' + (jp ? ' · Visit Japan Web QR 캡처' : '') : '🪪 신분증 ' + nn + '개(국내선은 신분증 필요)', '🔋 휴대폰·보조배터리 충전' + (ab ? ' · eSIM 켜는 법 확인' : ''), jp ? '🚫 육포·햄·소시지·고기 든 김밥은 일본에 가져가지 않기 · 보조배터리는 부치지 않기' : '', '🚗 주차 예약 문자 · 집 가스·창문', '⏰ 내일 새벽 출발 — 알람 맞추기'];
   return '<div class="sec"><div class="card flight-eve"><b>✈️ 내일 비행기 ' + esc((fi.air || '') + ' ' + (fi.fn || '')) + ' · ' + esc(fl.time || '') + '</b>' + (bp ? '<span class="muted small">탑승권 ' + bp + '장이 지갑에 있어요 ✓</span>' : '') +
     '<ul>' + todo.filter(x => x && !/undefined/.test(x)).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul><button class="btn" data-act="tab" data-v="pass">지갑 열기</button></div></div>';
 }
@@ -2517,6 +2523,13 @@ function newYearCard(t0, t) {
   if (md0 === '01-01' && now.getHours() < 12 && t && t.country !== 'JP') return '<div class="sec"><div class="card ny-card new"><b>🎍 새해 복 많이 받으세요!</b><span>올해도 함께 좋은 길 걸어요.</span></div></div>'; // 일본어 인사는 일본 여행만
   if (md0 === '01-01' && now.getHours() < 12) return '<div class="sec"><div class="card ny-card new"><b>🎍 새해 복 많이 받으세요!</b><button class="say-chip" data-act="ph-say" data-v="あけましておめでとうございます" data-l="ja-JP"><b>あけましておめでとうございます</b><small>아케마시테 오메데토- 고자이마스 · 눌러서 듣기</small></button><span>1/1은 공항 밖 가게가 대부분 쉬어요. 아침은 공항에서.</span></div></div>';
   return '';
+}
+/** 그날 꼭 알아 둘 것(날씨·교통 같은 급한 주의, 2026-12-28) — 여행 칸 caution {날짜: {t:'제목', items:['…'], till:'13:00'(그날 이때까지만)}} · 그날 하루, 전날은 저녁 6시부터(떠나기 전날은 하루 종일) */
+function cautionCard(t, t0) {
+  const C = t.caution || {}, tm = ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)), eve = thm() >= '18:00' || t0 < t.start;
+  const one = (d, lb) => { const c = C[d]; return c && c.t && !(d === t0 && c.till && thm() >= c.till) ? '<div class="caution"><b>⚠️ ' + lb + ' · ' + esc(c.t) + '</b><ul>' + (c.items || []).map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>' : ''; };
+  const a = one(t0, '오늘'), b = eve ? one(tm, '내일') : '';
+  return a || b ? '<div class="sec">' + a + b + '</div>' : '';
 }
 /** 오늘 챙길 것 · 흩어지면 만날 곳(2026-11-27) — 여행 칸 bring {날짜: {items:[…], meet:'…'}} · 저녁 6시부터는 내일 것도 */
 function bringCard(t, t0) {
@@ -4294,6 +4307,21 @@ function hotelOf(t, d) {
 function meetOf(t) { const b = (t.bring || {})[today()]; return (b && b.meet) || t.meet || '숙소 앞에서 만나요'; }
 /** 직원·행인에게 크게 보여 줄 말(인터넷 없이) */
 const SOS_SAY = { JP: [['🧭', '길을 잃었어요 · 가족과 떨어졌어요', '道に迷いました。家族とはぐれました。'], ['🤒', '열이 나요 · 병원 어디예요?', '熱があります。病院はどこですか？'], ['😣', '몸이 안 좋아요 · 구급차를 불러 주세요', '気分が悪いです。救急車を呼んでください。'], ['💊', '가까운 약국 어디예요?', '近くの薬局はどこですか？'], ['📞', '경찰(110)에 전화해 주세요', '110番に電話してください。'], ['📱', '전화 좀 빌려 주세요', '電話を貸してください。'], ['🎒', '물건을 두고 왔어요 · 분실물 보관소 어디예요?', '忘れ物をしました。忘れ物センターはどこですか？'], ['🛂', '여권을 잃어버렸어요 · 파출소 어디예요?', 'パスポートをなくしました。交番はどこですか？'], ['🇰🇷', '한국말 하는 분 있어요?', '韓国語が話せる人はいますか？']] };
+/** 이럴 땐 이렇게 — 여행 중 생길 수 있는 일마다 할 일 순서(출발 전 점검 2026-12-28, 여행 전문가·초보자 눈으로). 인터넷 없이도 보임. 개인 정보·예약 번호는 적지 않음 */
+const SOS_IF = { JP: [
+  ['✈️', '비행기가 늦거나 안 떠요', ['제주항공 앱·문자로 바뀐 시각부터 봐요. 공항 카운터 줄에 한 사람이 서고, 한 사람은 앱에서 다른 편으로 바꾸기를 눌러요', '날씨 때문이면 다른 편으로 바꾸거나 환불은 되지만, 숙박비·식비는 보통 우리가 내요 — 영수증을 모두 모아요', '카운터에서 「지연·결항 확인서」를 받아 둬요(여행자보험 청구에 써요)', '하루 더 묵게 되면 숙소 → 다음 날 첫 비행기 → 인천 주차장 출차 시각 순서로 바꿔요']],
+  ['🚄', '공항 열차를 놓쳤어요 · 열차가 멈췄어요', ['난카이 공항급행은 표 없이 교통카드로 바로 타요(970엔). 라피트 표는 다음 열차로 바꿀 수 있는지 바우처를 봐요', '강한 바람으로 바다 위 다리의 열차가 멈추면 — 난바 OCAT에서 공항버스를 타요. 2터미널까지 바로 가요', '다리 전체가 막히면 비행기도 늦어져요 — 제주항공 알림부터 봐요']],
+  ['🧳', '짐이 안 나와요 · 가방이 부서졌어요', ['짐 찾는 곳을 나가기 전에 항공사 짐 창구로 가요(탑승권·짐표 필요)', '「수하물 사고 확인서」를 받고 숙소 주소와 휴대폰 번호를 적어요', '당장 산 속옷·세면도구 영수증을 모아 둬요']],
+  ['🛂', '여권을 잃어버렸어요', ['마지막에 꺼낸 가게·역에 먼저 물어요', '가까운 파출소(交番)에서 분실 신고를 하고 접수 번호를 받아요', '위의 총영사관에 전화해 「긴급 여권」을 신청해요 — 여권 사본·사진·신고 번호를 가져가요. 연말연시는 창구가 쉬니 근무시간 외 긴급 번호로 걸어요']],
+  ['📱', '휴대폰을 잃어버렸어요 · 꺼졌어요', ['가족 휴대폰으로 그 번호에 걸고, 「내 기기 찾기」로 위치를 보고 잠가요', '티켓은 다른 가족 휴대폰의 앱 지갑에도 있어요 — 라피트 QR만 예약한 휴대폰에서 열려요', '카드 앱이 들어 있으면 카드사에 정지 신고를 해요']],
+  ['💳', '카드가 안 돼요 · 잃어버렸어요', ['다른 회사 카드로 다시 해 봐요. 카드 앱에서 「해외 결제」가 켜졌는지 봐요', '현금은 세븐일레븐의 세븐은행 ATM에서 트래블카드로 찾아요(24시간, 한국어 화면)', '잃어버렸으면 카드사 앱에서 바로 정지해요']],
+  ['🤒', '아프거나 다쳤어요', ['급하면 119, 갈지 말지 헷갈리면 구급 상담 #7119에 물어요', '연말연시(12/30~1/3)에는 동네 병원이 거의 쉬어요 — 일본 관광 안내 전화(위, 한국어 24시간)에 문 연 병원을 물어요', '진단서·영수증·약 봉투를 받아요 — 보험 청구에 꼭 필요해요']],
+  ['🧭', '가족과 떨어졌어요', ['움직이지 말고 전화해요. 안 되면 카카오톡으로 위치를 보내요', '10분 안에 연락이 안 되면 아래 「가족 모임 장소」로 가요', '전철에서 떨어지면 다음 역에 내려 승강장에서 기다려요']],
+  ['🌏', '지진이 났어요', ['머리를 가리고 책상 밑이나 기둥 옆으로 — 뛰어나가지 않아요', '흔들림이 멈추면 계단으로 넓은 곳에 나가요. 승강기는 타지 않아요', '바닷가·강가에서는 바로 높은 곳으로 가요. 직원이 이끄는 대로 따라가요']],
+  ['🌧️', '비·눈이 많이 와요 · 강풍이에요', ['바깥 구경은 줄이고 지붕 있는 상점가·지하상가로 바꿔요', '시간이 정해진 예약(저녁·비행기)만 남기고 나머지는 「이번엔 건너뛰기」를 눌러요', '열차 안내판의 「遅れ(늦음)」·「運転見合わせ(멈춤)」를 봐요 — 멈췄으면 지하철이 가장 잘 다녀요']],
+  ['🍽️', '가려던 가게가 쉬어요 · 줄이 너무 길어요', ['일정의 그 식당 칸 「주의 사항」에 적어 둔 다른 가게를 먼저 봐요', '30분 넘게 기다려야 하면 백화점 지하·역 안 식당가로 가요', '연말에는 문을 일찍 닫으니 편의점에서 먹을 것을 미리 사 둬요']],
+  ['🔑', '숙소 문이 안 열려요', ['앱 지갑 「숙소 체크인」의 QR을 다시 비춰요. 화면을 가장 밝게, 다크 모드는 꺼요', 'QR이 안 되면 그 화면의 체크인 코드와 PIN을 눌러요', '그래도 안 되면 트립닷컴 앱 → 숙소 → 채팅이나 전화로 물어요. 짐은 난카이 난바역 코인로커에 맡겨요']]
+] };
 function hotelAddr(hb) {
   if (!hb) return '';
   if (hb.jaAddr) return hb.jaAddr;
@@ -4322,6 +4350,7 @@ function sosOpen(t) {
     const say = SOS_SAY[t.country];
     if (say) h += '<div class="sos-say"><b>📣 보여 주는 말 <small>누르면 크게 · 인터넷 없이</small></b>' + say.map((x, i) => '<button data-act="sos-say" data-v="' + i + '"><span aria-hidden="true">' + x[0] + '</span>' + esc(x[1]) + '</button>').join('') + '</div>';
   }
+  if (SOS_IF[t.country]) h += '<div class="sos-if"><b>🧯 이럴 땐 이렇게 <small>누르면 할 일이 순서대로 · 인터넷 없이</small></b>' + SOS_IF[t.country].map(x => '<details><summary><span aria-hidden="true">' + x[0] + '</span>' + esc(x[1]) + '</summary><ol>' + x[2].map(y => '<li>' + esc(y) + '</li>').join('') + '</ol></details>').join('') + '</div>';
   h += (c && c.n === '일본' ? '<div class="sos-roam"><b>📵 로밍 휴대폰은 110이 안 걸릴 때가 있어요</b><span>오사카부 경찰 안내예요. 안 걸리면 ① 가까운 가게·호텔 직원에게 「110番お願いします(햐쿠토오반 오네가이시마스)」 ② 공중전화의 빨간 긴급 단추(돈 없이 110·119) ③ 위의 일본 관광 안내(24시간·한국어)에 전화해요.</span><span>단추를 누르면 바로 걸려요. 일본 번호는 앱이 <b class="num">+81</b>을 붙여 걸어요.</span></div>' : '') + '<button class="btn pri big" style="width:100%;margin-top:12px" data-act="taxi">🚕 택시에 숙소 주소 보여 주기</button>' +
     '<div class="card" style="margin-top:12px"><b>가족 모임 장소 (길을 잃으면)</b><div style="font-size:17px;margin-top:4px">' + esc(meetOf(t)) + '</div><div class="muted small" style="margin-top:6px">카드를 잃어버리면 카드사 앱 → 분실 신고(24시간). 트래블카드는 앱에서 바로 잠가요.</div></div>' +
     '<div class="sheet-acts"><button class="btn" data-act="sos-book">수첩의 비상 연락 모두</button><button class="btn" data-act="sheet-close">닫기</button></div>';
@@ -4679,6 +4708,11 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.9', d: '2026-12-28', title: '떠나기 전 마지막 점검을 마쳤어요', items: [
+    ['sos', 'var(--coral)', '「이럴 땐 이렇게」가 생겼어요', '「도움이 필요해요」를 열면 비행기가 늦을 때, 여권을 잃어버렸을 때, 숙소 문이 안 열릴 때처럼 열두 가지 일의 할 일이 순서대로 나와요. 인터넷이 없어도 열려요.'],
+    ['globe', 'var(--sky)', '날씨 주의를 먼저 알려요', '12월 31일 오후 비와 1월 1일 강한 바람처럼 꼭 알아 둘 것이 전날 저녁부터 「오늘」 맨 위에 나와요.'],
+    ['receipt', 'var(--mint)', '면세품은 캐리어에 넣어도 돼요', '짐을 부치기 전에 세관 확인만 받으면 돼요. 큰 화장품과 술은 확인을 받은 뒤 캐리어에 넣어 부쳐요. 돌려받을 카드 등록도 점검표에 넣었어요.'],
+    ['plan', 'var(--lav)', '새벽에 열어도 오늘 일정이 보여요', '떠나는 날 새벽에 열면 전날로 보이던 것을 고쳤어요. 하루가 끝나면 「내일 첫 일정」이 나와요.']] },
   { v: '10.8', d: '2026-12-28', title: '지갑을 열면 티켓이 바로 보여요', items: [
     ['wallet', 'var(--coral)', '티켓 알림은 한 번 보면 접혀요', '지갑 위쪽 「오늘 티켓」·「내일 쓸 티켓」은 한 번 본 뒤에는 한 줄로 접혀요. 「보기」를 누르면 다시 펼쳐지고, 새 티켓이 들어오면 한 번 더 알려 드려요.']] },
   { v: '10.7', d: '2026-12-28', title: '휴대폰마다 화면을 다시 맞췄어요', items: [
@@ -4722,7 +4756,7 @@ const NEWS = [
     ['check', 'var(--mint)', '전문가 점검', '여행 전문가와 국어 전문가가 읽고 고쳤어요. 그믐날 쓰텐카쿠는 저녁 7시에 닫아서 불빛만 봐요.']] },
   { v: '9.5', d: '2026-12-07', title: '지갑에 「🧾 환급」 — 바뀐 일본 면세 쉽게 받기', items: [
     ['receipt', 'var(--coral)', '면세로 산 것 적기', '지갑 맨 위 「🧾 환급」에서 면세로 산 것을 적으면, 돌려받을 세금을 엔·원으로 어림해 보여 줘요. 여권 주인별로 모이고, 5,000엔이 안 되면 알려 줘요.'],
-    ['route', 'var(--sky)', '이렇게 받아요 — 3단계', '살 때(여권·「환급은 어떻게?」 묻기) → 여행 중(쓰지 말고 기내 가방에) → 출국 날 짐 부치기 전에 공항 세관 키오스크. 2026년 11월부터 바뀐 방식을 쉽게 정리했어요.'],
+    ['route', 'var(--sky)', '이렇게 받아요 — 3단계', '살 때(여권·「환급은 어떻게?」 묻기) → 여행 중(쓰지 말고 한데 모아 두기) → 출국 날 짐 부치기 전에 공항 세관 키오스크. 2026년 11월부터 바뀐 방식을 쉽게 정리했어요.'],
     ['check', 'var(--mint)', '공항 점검 · 상태 바꾸기', '출국 날 챙길 다섯 가지를 체크해요. 산 것마다 「샀어요 → 세관 확인 → 받았어요」를 눌러 바꿔요. 출국 날 오늘 화면에도 알려 줘요.'],
     ['globe', 'var(--lav)', '가게에서 쓸 일본어', '「면세로 해 주세요」 「환급은 어떻게 받나요?」 같은 말을 누르면 일본어 소리가 나요.'],
   ] },

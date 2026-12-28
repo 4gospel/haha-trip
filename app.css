@@ -2372,3 +2372,19 @@ body.map-open .topbar{visibility:hidden}
 .tk-hero+.tk-fold{margin-top:8px}
 .flow-pass .tk-today:has(>.tk-fold){margin-top:12px}.flow-pass .tk-today:has(>.tk-fold[aria-expanded=false]:last-child)+.sec{margin-top:14px}
 @media (min-width:700px){.tk-fold{max-width:640px}}
+
+/* 그날 주의 · 이럴 땐 이렇게 · 내일 첫 일정(2026-12-28 출발 전 점검) */
+.caution{padding:14px 16px;border-radius:18px;background:color-mix(in srgb,var(--sun,#F5A623) 16%,var(--card,#fff));border:1.5px solid color-mix(in srgb,var(--sun,#F5A623) 55%,transparent);color:var(--ink)}
+.caution+.caution{margin-top:10px}
+.caution>b{display:block;font-size:16.5px;line-height:1.4;word-break:keep-all}
+.caution ul{margin:8px 0 0;padding-left:18px;display:grid;gap:5px;font-size:15px;line-height:1.5;word-break:keep-all}
+.tmr-h{margin:18px 2px 8px;font-size:15.5px;color:var(--soft)}
+.sos-if{margin-top:12px;padding:12px 12px 6px;border-radius:18px;background:var(--glass-regular,var(--card));box-shadow:var(--glass-edge-sm,var(--sh))}
+.sos-if>b{display:block;font-size:15px;margin-bottom:6px}.sos-if>b small{font-weight:500;color:var(--soft);font-size:12.5px;margin-left:4px}
+.sos-if details{border-top:1px solid var(--line)}
+.sos-if summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 2px;font-size:15.5px;color:var(--ink);cursor:pointer;list-style:none;word-break:keep-all}
+.sos-if summary::-webkit-details-marker{display:none}
+.sos-if summary::after{content:"▾";margin-left:auto;padding-left:8px;color:var(--soft)}
+.sos-if details[open] summary{font-weight:700}.sos-if details[open] summary::after{content:"▴"}
+.sos-if summary span{font-size:20px;flex:none;width:26px;text-align:center}
+.sos-if ol{margin:0 0 12px;padding-left:24px;display:grid;gap:7px;font-size:15px;line-height:1.55;color:var(--ink);word-break:keep-all}
