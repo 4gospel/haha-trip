@@ -813,6 +813,7 @@ function render_() {
   const r = route();
   const t = r.view === 'trip' ? D.trips[r.trip] : null;
   document.documentElement.dataset.tab = t && !t.del ? (r.tab || 'today') : 'home';
+  if (!t || r.tab !== 'pass' || wseg() !== 'pass') tkNoteLeave();
   if (t && !t.del) { app.innerHTML = tripView(t, r.tab); if (!longAgo(t)) loadInfo(t); }
   else if (r.view === 'find') app.innerHTML = '<div class="wrap nonav"><div class="topbar"><button class="iconbtn" data-act="home" aria-label="뒤로">' + ic('back') + '</button><h1>찾기</h1><span id="sync" class="sync"></span></div>' + findPage(null) + '</div>';
   else app.innerHTML = homeView();
@@ -2530,7 +2531,16 @@ function bringCard(t, t0) {
   const a = one(t0, '🎒 오늘 챙길 것'), b = eve ? one(tm, '🌙 내일 챙길 것 (자기 전에)') : '';
   return a || b ? '<div class="sec"><div class="card bring">' + (eve ? b + a : a) + '</div></div>' : ''; // 저녁엔 내일 것부터
 }
-function tkTodayCard(t) {
+/** 지갑 위쪽 「오늘 티켓 · 내일 쓸 티켓」 알림은 한 번 보면 접힘(팀장님 2026-12-28 「티켓이 아래로 내려가 있어서 불편해」) — 본 티켓은 이 휴대폰 tkSeen, 보고 있는 동안은 그대로(TKN.hold), 지갑을 떠나면 다음부터 한 줄. 못 본 티켓이 새로 들어오면 다시 한 번 펼침 */
+const TKN = { hold: false, open: false };
+const tkNoteLeave = () => { TKN.hold = TKN.open = false; };
+document.addEventListener('visibilitychange', () => { if (document.hidden) tkNoteLeave(); });
+function tkNoteFold(ids) {
+  const seen = LS.get('tkSeen', []);
+  if (ids.some(x => !seen.includes(x))) { TKN.hold = true; LS.set('tkSeen', [...new Set(seen.filter(x => x.slice(0, 10) >= tkDay()).concat(ids))]); }
+  return !TKN.hold;
+}
+function tkTodayCard(t, wallet) {
   const t0 = tkDay(), tm = ymd(new Date(new Date(t0 + 'T12:00:00').getTime() + 864e5)), nowHM = hm();
   const slots = [];
   live('bookings', t.id).forEach(b => { if (!tkList(b).length || (b.date !== t0 && b.date !== tm)) return;
@@ -2547,6 +2557,7 @@ function tkTodayCard(t) {
       (cur.l.every(tkFam) ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 한 장 보여주기</button>' : tkAll() ? '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">가족 모두 차례로 (' + cur.l.length + '명)</button>' : '<button class="btn big tk-go" data-act="tk-gate" data-v="' + esc(cur.b.id) + '" data-label="' + esc(cur.lb) + '">내 티켓 보여주기</button>') +
       (!tkAll() || cur.l.every(tkFam) ? '' : '<div class="tk-people">' + cur.l.map(q => '<button data-act="tk-me" data-v="' + esc(q.who) + '" data-file="' + esc(q.file) + '">' + av(q.who, 36) + '<span>' + esc(tkNm(q.who)) + '</span></button>').join('') + '</div>') + '<div class="tk-st">' + tkStatus(have, cur.l.length) + '</div></div>';
   }
+  const h0 = h; h = '';
   { const rest = chips;
     if (rest.length) h += '<div class="tk-more">' + (cur ? '' : '<span class="tk-more-h">오늘 티켓</span>') + rest.map(s => '<button data-act="tk-gate" data-v="' + esc(s.b.id) + '" data-label="' + esc(s.lb) + '" style="--wc:' + tkColor(s.b, s.lb) + '"><span>' + tkIcon(s.b, s.lb) + '</span><b>' + esc(s.lb) + '</b><small class="num">' + esc(s.when || '') + '</small></button>').join('') + '</div>';
   }
@@ -2554,6 +2565,14 @@ function tkTodayCard(t) {
   const tmB = nowHM < '17:00' && t0 >= t.start ? [] : [...new Set(slots.filter(s => s.day === tm).map(s => s.b))]; // 여행 중 내일 티켓은 저녁 5시부터(낮에는 「지금·다음」을 밀어내서)
   tmB.forEach(b => { const ss = slots.filter(s => s.day === tm && s.b === b), have = ss.reduce((n, s) => n + s.l.filter(tkReady).length, 0), all = ss.reduce((n, s) => n + s.l.length, 0);
     h += '<button class="tk-tom" data-act="tab" data-v="pass"><b>내일 쓸 티켓 ' + ss.length + '가지 · ' + esc(ss.map(s => s.lb).join(' · ')) + '</b><small>' + esc(b.title) + '</small>' + tkStatus(have, all) + '</button>'; });
+  if (h && wallet) {
+    const tms = slots.filter(s => s.day === tm && tmB.includes(s.b)), on = chips.concat(tms);
+    if (tkNoteFold(on.map(s => s.day + '|' + s.b.id + '|' + s.lb))) {
+      const l = on.flatMap(s => s.l), have = l.filter(tkReady).length;
+      h = '<button class="tk-fold" data-act="tk-fold" aria-expanded="' + TKN.open + '"><b>' + [chips.length ? '오늘 티켓 ' + chips.length : '', tms.length ? '내일 티켓 ' + tms.length : ''].filter(Boolean).join(' · ') + '</b><span class="' + (have === l.length ? 'tk-ok">✓ 저장됨' : 'tk-no">' + have + '/' + l.length + '장 저장') + '</span><i>' + (TKN.open ? '접기' : '보기') + '</i></button>' + (TKN.open ? h : '');
+    }
+  }
+  h = h0 + h;
   return h === '<div class="sec tk-today">' ? '' : h + '</div>';
 }
 const tkMin = s => { const m = String(s || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : 0; };
@@ -2705,7 +2724,7 @@ function passPage(t) {
   let h = '<div class="seg wseg" role="tablist" aria-label="지갑">' + sg('pass', '🎫 티켓') + sg('money', '💰 경비') + (tfOn(t) ? sg('refund', '🧾 환급') : '') + '</div>';
   if (seg === 'money') return h + moneyTab(t);
   if (seg === 'refund' && tfOn(t)) return h + refundTab(t);
-  h += tkTodayCard(t) + tkWallet(t, true);
+  h += tkTodayCard(t, true) + tkWallet(t, true);
   h += '<div class="flex wl-acts"><button class="btn pri big" data-act="tk-pick">' + ic('camera') + '티켓 넣기</button><button class="btn big" data-act="tab" data-v="wallet">' + ic('ticket') + '예약 모두</button></div>';
   return h;
 }
@@ -3933,6 +3952,7 @@ document.addEventListener('click', e => {
     'tk-me': () => t && tkMe(t, v, el.dataset.file),
     'tk-who': () => { UI.tkWho = v; render(); },
     'tk-pick': () => t && tkPick(t),
+    'tk-fold': () => { TKN.open = !TKN.open; render(); },
     wseg: () => { UI.wseg = v; render(); window.scrollTo(0, 0); },
     'tf-new': () => editRec('spend', t, { pay: LS.get('lastPay', '카드'), share: '함께', date: (today() >= t.start && today() <= t.end) ? today() : t.start, cur: t.cur, cat: '쇼핑', payer: (t.members || []).includes(ME) ? ME : '', tfWho: (t.members || []).includes(ME) ? ME : '', split: (t.members || []).slice(), tf: true, tfHow: 'ask', tfRate: '10', tfSt: 'buy' }, { focus: 'amount' }),
     'tf-st': () => { const s = D.spends[v]; if (!s) return; const nx = TF_NEXT[s.tfSt || 'buy'] || 'ok'; put('spends', Object.assign({}, s, { tfSt: nx })); toast(TF_ST[nx][0]); },
@@ -4659,6 +4679,8 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.8', d: '2026-12-28', title: '지갑을 열면 티켓이 바로 보여요', items: [
+    ['wallet', 'var(--coral)', '티켓 알림은 한 번 보면 접혀요', '지갑 위쪽 「오늘 티켓」·「내일 쓸 티켓」은 한 번 본 뒤에는 한 줄로 접혀요. 「보기」를 누르면 다시 펼쳐지고, 새 티켓이 들어오면 한 번 더 알려 드려요.']] },
   { v: '10.7', d: '2026-12-28', title: '휴대폰마다 화면을 다시 맞췄어요', items: [
     ['wallet', 'var(--coral)', '아이폰에서 맨 윗줄이 보여요', '아이폰 홈 화면 앱에서 지갑의 「티켓·경비·환급」과 화면마다 첫 줄이 가려지던 것을 고쳤어요.'],
     ['globe', 'var(--sky)', '펼친 폴드에서 지도가 꽉 차요', '일정 지도에서 「크게」를 누르면 화면 가득 보이고, 「닫기」도 바로 보여요.'],

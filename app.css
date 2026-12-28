@@ -2366,3 +2366,9 @@ body.map-open .topbar{visibility:hidden}
 .aw-fs b:has(>.num){white-space:normal;overflow-wrap:anywhere}
 @media (min-width:700px){.flow-today>.hero{margin-bottom:14px}}
 @media (max-width:360px){.topbar:has(.sos-top){gap:4px}.topbar:has(.sos-top) h1{font-size:15px}}
+/* v134 — 지갑 위쪽 오늘·내일 티켓 알림: 한 번 본 뒤에는 한 줄 */
+.tk-fold{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 14px;border-radius:14px;background:var(--glass-regular);box-shadow:var(--glass-edge-sm);font-size:14px;text-align:left}
+.tk-fold .tk-ok,.tk-fold .tk-no{white-space:nowrap}.tk-fold i{margin-left:auto;font-style:normal;font-size:13px;font-weight:700;color:var(--sub);white-space:nowrap}
+.tk-hero+.tk-fold{margin-top:8px}
+.flow-pass .tk-today:has(>.tk-fold){margin-top:12px}.flow-pass .tk-today:has(>.tk-fold[aria-expanded=false]:last-child)+.sec{margin-top:14px}
+@media (min-width:700px){.tk-fold{max-width:640px}}
