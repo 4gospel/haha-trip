@@ -1447,7 +1447,7 @@ html::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .flow-pass .wl-who button{min-height:44px;padding:6px 14px 6px 6px}
 /* 초점 테두리 — 어디서나 보이는 두 겹 */
 :focus-visible{outline:3px solid #1F2A37;outline-offset:2px;box-shadow:0 0 0 5px #fff}
-html{scroll-padding-top:84px;scroll-padding-bottom:calc(var(--nav-h) + 40px + env(safe-area-inset-bottom))}
+html{scroll-padding-top:calc(84px + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(var(--nav-h) + 40px + env(safe-area-inset-bottom))}
 /* 작은 글자 키우기(50대 눈) */
 .sync{font-size:13px}.tk-ok,.tk-no,.iv-tk small,.wl-f{font-size:13px}
 /* PC 왼쪽 메뉴 — 유리 판(흐림 없이 모양만) */
@@ -2160,7 +2160,7 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
   .flow-plan .dayview{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(min(400px,46%),1fr);column-gap:clamp(18px,2vw,28px);align-items:start}
   .flow-plan .dayview>*{grid-column:1/-1}
   .flow-plan .dayview>.dv-main{grid-column:1;grid-row:20}
-  .flow-plan .dayview>.dv-side{grid-column:2;grid-row:20;position:sticky;top:78px;max-height:calc(100vh - 90px);overflow-y:auto;padding:0 2px 8px;scrollbar-width:thin}
+  .flow-plan .dayview>.dv-side{grid-column:2;grid-row:20;position:sticky;top:calc(78px + env(safe-area-inset-top,0px));max-height:calc(100vh - 90px - env(safe-area-inset-top,0px));overflow-y:auto;padding:0 2px 8px;scrollbar-width:thin}
   .flow-plan .dayview>.dayswipe-tip{grid-row:21}
   .flow-plan .dv-side .sec{margin-top:0}
   .flow-plan .dv-side .tmap,.flow-plan .dv-side .tmap.mid,.flow-plan .dv-side .tmap.dense{height:min(440px,46vh)}
@@ -2203,7 +2203,7 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
   .pb-col:first-child .pb-cat{break-after:avoid}.pb-col:first-child .pb-row{break-inside:avoid}
 }
 @media (min-width:700px) and (max-width:1099px){
-  .flow-plan .dayview>.dv-side{top:70px;max-height:calc(100vh - 190px)}
+  .flow-plan .dayview>.dv-side{top:calc(70px + env(safe-area-inset-top,0px));max-height:calc(100vh - 190px - env(safe-area-inset-top,0px))}
   .flow-pass .wl-stack{gap:14px}
   .flow.flow-info>.stack{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -2274,7 +2274,7 @@ span.rb-q{display:block;margin:4px 0 0;padding:4px 8px;font-size:14px}
 .ph-face.say-chip-row b{font-size:16px}
 .ph-face.say-chip-row .jp{font-size:15px;font-weight:600;color:var(--soft)}
 .ph-face.on{background:color-mix(in srgb,var(--coral) 10%,transparent)}
-.saybox>.say-big{position:sticky;top:70px;z-index:3}
+.saybox>.say-big{position:sticky;top:calc(70px + env(safe-area-inset-top,0px));z-index:3}
 .nc-ja{display:block;font-size:15px;font-weight:700;color:var(--soft)}
 .nc-late{display:block;font-size:13.5px;font-weight:700;color:var(--coral-ink,#C2410C);margin-top:2px}
 .book-sec.shut>*:not(.sec-h){display:none!important}
@@ -2329,3 +2329,40 @@ body.sheet-open:has(.snav) .toast{bottom:auto} /* PC에서 창이 열린 동안 
 /* 티켓 크게 보기 — QR 아래 「원본 열기」 */
 .tkv-olink{display:flex;align-items:center;justify-content:center;gap:10px;flex:none;width:100%;max-width:420px;min-height:52px;margin:12px auto 4px;padding:9px 16px;border:0;border-radius:16px;background:#1d2433;color:#fff;font-weight:800;font-size:16px;text-align:left}
 .tkv-olink svg{width:22px;height:22px;flex:none}.tkv-olink small{display:block;font-weight:500;font-size:12.5px;opacity:.85}
+
+/* v133 — 아이폰 홈 화면 앱: 머리 줄(.topbar)은 시계 자리만큼 내려와 붙는데 아래 내용은 제자리라 첫 줄이 가려지던 것(지갑 「티켓·경비·환급」, 오늘 표지 위쪽 등).
+   내용도 시계 자리만큼 내려서 시작. 안드로이드·브라우저 창은 이 값이 0이라 그대로 */
+.wrap,.wrap:has(.snav){padding-top:env(safe-area-inset-top,0px)}
+@media (min-width:1100px){.snav{padding-top:calc(20px + env(safe-area-inset-top,0px))}}
+/* 좁은 화면에서는 「구글에 저장됨」을 점으로만 — 여행 이름이 「오사카…」로 잘리지 않게(문제가 있을 때는 글씨가 그대로 보임) */
+@media (max-width:430px){.topbar:has(h1 button) .sync:not(.bad):not(.wait):not(.stale){font-size:0;gap:0}}
+/* 도움(전화) 단추까지 다섯이 놓이는 여행 중 머리 줄 — 사이를 조금 좁혀 여행 이름이 다 보이게 */
+@media (max-width:430px){.topbar:has(.sos-top){gap:6px}.topbar:has(.sos-top) .iconbtn{width:42px;height:42px}.topbar:has(.sos-top) h1{letter-spacing:-.04em}.topbar:has(.sos-top) h1 button{gap:2px}}
+/* 크게 본 지도 — 좁은 화면의 옆 여백 빼기가 남아 양옆이 16px씩 잘리던 것, ＋−·출처 글이 아이폰 시계·홈 막대에 겹치던 것 */
+.tmap-wrap.full{margin:0!important}
+.tmap-wrap.full .leaflet-top{top:env(safe-area-inset-top,0px)}
+.tmap-wrap.full .leaflet-bottom{bottom:env(safe-area-inset-bottom,0px)}
+@media (max-width:380px){.topbar:has(.sos-top) h1{font-size:16.5px}}
+
+/* v133 — 폴드7·플립7·아이폰을 눈으로 보며 고친 것 */
+/* 머리 줄 아래로 첫 칸의 윗선이 살짝 잘려 보이던 것 */
+.topbar{margin-bottom:2px}
+/* 「오늘 티켓」 이름이 「입국…」「숙소…」로 잘리던 것 — 이름이 다 들어갈 만큼만 한 줄에 */
+.tk-more button{flex:1 0 auto;max-width:100%}
+/* 펼친 폴드·PC: 지도를 크게 하면 옆 칸(붙어 다니는 칸)에 갇혀 머리 줄·일정 카드가 지도를 덮고 「닫기」가 안 보이던 것 */
+body.map-open .flow-plan .dayview>.dv-side{position:static;overflow:visible}
+body.map-open .topbar{visibility:hidden}
+/* 손가락으로 누르기 좋게 — 보이는 크기는 그대로, 눌리는 자리만 넓게 */
+.tel-chip,.wsort button{position:relative}
+.tel-chip::before,.wsort button::before,.tmap-full::before{content:"";position:absolute;inset:-7px -3px}
+.flow a[href^="tel:"]:not([class]){padding-block:10px}
+/* 너무 작던 글씨 */
+.aw-d small,.aw-fs small,.aw-pf small,.tm-wx em{font-size:11.5px}.daypin button small{font-size:11.5px}.wx small{font-size:12px}
+/* 사파리(아이폰 가로·아이패드·맥): 여러 단 배치를 다시 그릴 때 글자가 옆 카드 위로 어긋나는 문제가 있어 한 줄로 */
+@supports (font:-apple-system-body){@media (min-width:700px){
+  .flow-today,.flow-book,.flow-money,.flow-memory,.flow-info,.flow-weather{column-width:auto;column-count:auto;max-width:720px;margin-inline:auto}
+}}
+/* 티켓 카드의 긴 예약번호 — 끝이 잘리지 않게 두 줄로 */
+.aw-fs b:has(>.num){white-space:normal;overflow-wrap:anywhere}
+@media (min-width:700px){.flow-today>.hero{margin-bottom:14px}}
+@media (max-width:360px){.topbar:has(.sos-top){gap:4px}.topbar:has(.sos-top) h1{font-size:15px}}

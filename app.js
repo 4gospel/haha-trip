@@ -1132,6 +1132,8 @@ async function mountDayMap() {
 const TABS = [['today', '오늘'], ['plan', '일정'], ['+', ''], ['pass', '지갑'], ['book', '수첩']];
 /* 지갑 안 「표 | 경비」 — 돈 관리도 지갑에서(팀장님 2026-11-26). 예전 주소 #/…/money 는 지갑 → 경비로 */
 const wseg = () => UI.wseg || 'pass';
+/** 머리 줄이 위에 붙었을 때 아래 끝(아이폰 홈 화면 앱은 시계 자리까지) — 어느 칸으로 옮겨 갈 때 가려지지 않게 */
+const topH = () => { const b = $('.topbar'); return b ? b.offsetHeight + (parseFloat(getComputedStyle(b).top) || 0) : 0; };
 const PAGES = { talk: '번역기', wallet: '예약 모두', prep: '준비물', car: '내 차 어디?', info: '여행 정보', memory: '추억', weather: '날씨', passport: '여권', find: '찾기' };
 function tripView(t, tab) {
   if (tab === 'over') tab = 'today';
@@ -1954,7 +1956,7 @@ function dayGo(tid, d, dir) {
   if (!d) return;
   const pinned = !!($('.daypin.on'));
   UI.day[tid] = d; UI.showPast = false; UI.dayAnim = dir || ''; render();
-  if (pinned) { const v = $('.dayview'), tb = $('.topbar'), pin = $('.daypin'); if (v) { const off = (tb ? tb.getBoundingClientRect().bottom : 0) + (pin ? pin.offsetHeight + 8 : 56); window.scrollTo(0, Math.max(0, window.scrollY + v.getBoundingClientRect().top - off)); } }
+  if (pinned) { const d2 = $('.days'); if (d2) window.scrollTo(0, Math.max(0, window.scrollY + d2.getBoundingClientRect().top - topH() - 4)); } // 날짜 줄이 머리 줄에 반쯤 가려 보이던 것 → 날짜 줄부터 온전히(v133)
   dayPinWatch();
 }
 /* 옆으로 밀어 다른 날 — 「하루씩」 보기에서만. 지도·가로로 넘기는 칸·글 칸·창 위에서는 하지 않음, 화면 양쪽 끝(뒤로가기 몸짓)도 비움 */
@@ -3850,7 +3852,7 @@ document.addEventListener('click', e => {
     mode: () => { UI.mode = v; LS.set('mode', v); render(); },
     day: () => { const ds = [...document.querySelectorAll('.days .day')].map(b => b.dataset.v), a = ds.indexOf(UI.day[r.trip]), b2 = ds.indexOf(v); UI.day[r.trip] = v; UI.showPast = false; UI.dayAnim = a < 0 || b2 === a ? '' : b2 > a ? 'l' : 'r'; render(); },
     'day-pin': () => { if (!v) return; const ds = [...document.querySelectorAll('.days .day')].map(b => b.dataset.v), a = ds.indexOf(UI.day[r.trip]), b2 = ds.indexOf(v); dayGo(r.trip, v, b2 === a ? '' : b2 > a ? 'l' : 'r'); },
-    'day-top': () => { const d = $('.days'); if (d) window.scrollTo({ top: Math.max(0, window.scrollY + d.getBoundingClientRect().top - 90), behavior: 'smooth' }); },
+    'day-top': () => { const d = $('.days'); if (d) window.scrollTo({ top: Math.max(0, window.scrollY + d.getBoundingClientRect().top - topH() - 20), behavior: 'smooth' }); },
     'show-past': () => { UI.showPast = true; render(); },
     reck: () => { UI.recK = v; render(); },
     memk: () => { UI.memK = v; render(); },
@@ -4011,7 +4013,7 @@ document.addEventListener('click', e => {
     'pass-again': () => { PASS_FAIL = 0; render(); },
     ics: () => icsDownload(t),
     'print-plan': () => printPlan(t),
-    'sos-book': () => { (UI.bkOpen || (UI.bkOpen = {})).sos = true; closeSheet(); go(tripUrl(t.id, 'book')); setTimeout(() => { const x = document.getElementById('bk_sos'); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70 }); }, 300); },
+    'sos-book': () => { (UI.bkOpen || (UI.bkOpen = {})).sos = true; closeSheet(); go(tripUrl(t.id, 'book')); setTimeout(() => { const x = document.getElementById('bk_sos'); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - topH() }); }, 300); },
     taxi: () => taxiOpen(t, v ? D.items[v] : null),
     late: () => lateOpen(t),
     'item-shift': () => { const it = D.items[v], n = Number(el.dataset.n) || 0; if (!it || !it.time) return; const back = Object.assign({}, it); closeSheet(); put('items', Object.assign({}, it, { time: addMin(it.time, n) })); toast(planName(it) + ' ' + (n > 0 ? n + '분 뒤로' : -n + '분 앞으로') + ' · ' + addMin(it.time, n), () => put('items', back)); },
@@ -4027,7 +4029,7 @@ document.addEventListener('click', e => {
     'late-go': () => lateGo(t, Number(v) || 15),
     'taxi-ja': () => { const hb = live('bookings', t.id).find(b => b.kind === '숙소'); if (hb) askText('일본어 주소 (택시 기사님께 보여 줄 주소)', hb.jaAddr || '', v2 => { put('bookings', Object.assign({}, hb, { jaAddr: v2.trim() })); taxiOpen(t); }); },
     'taxi-copy': () => { const x = el.dataset.v; (navigator.clipboard ? navigator.clipboard.writeText(x) : Promise.reject()).then(() => toast('주소를 복사했어요'), () => toast(x)); },
-    'book-jump': () => { (UI.bkOpen || (UI.bkOpen = {}))[v] = true; const x = document.getElementById('bk_' + v); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth' }); },
+    'book-jump': () => { (UI.bkOpen || (UI.bkOpen = {}))[v] = true; const x = document.getElementById('bk_' + v); if (x) window.scrollTo({ top: x.getBoundingClientRect().top + scrollY - topH(), behavior: 'smooth' }); },
     flip: () => el.parentElement.classList.toggle('open'),
     'phrase-got': () => { const k = BKEY(t, v); LS.set(k, !LS.get(k, false)); buzz(); render(); },
     'tip-new': () => editRec('rec', t, { kind: '팁' }),
@@ -4657,6 +4659,10 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.7', d: '2026-12-28', title: '휴대폰마다 화면을 다시 맞췄어요', items: [
+    ['wallet', 'var(--coral)', '아이폰에서 맨 윗줄이 보여요', '아이폰 홈 화면 앱에서 지갑의 「티켓·경비·환급」과 화면마다 첫 줄이 가려지던 것을 고쳤어요.'],
+    ['globe', 'var(--sky)', '펼친 폴드에서 지도가 꽉 차요', '일정 지도에서 「크게」를 누르면 화면 가득 보이고, 「닫기」도 바로 보여요.'],
+    ['ticket', 'var(--mint)', '잘리던 이름이 다 보여요', '「오늘 티켓」 이름과 여행 이름, 긴 예약번호가 끝까지 나와요.']] },
   { v: '10.6', d: '2026-12-28', title: '티켓 원본을 바로 열어요', items: [
     ['ticket', 'var(--sky)', 'QR 아래 「원본 열기」', '티켓을 크게 띄우면 QR 아래에 「원본 열기」가 있어요. 직원이 원본을 보자고 하면 눌러 주세요. 한 번 받아 둔 원본은 인터넷이 없어도 열려요.'],
     ['bulb', 'var(--coral)', '유니버설은 클룩 바우처 먼저', '유니버설 티켓에는 고치거나 캡처한 것은 받지 않는다고 적혀 있어요. 입구에서는 클룩 앱의 바우처나 뽑아 간 종이를 먼저 보여 주세요.']] },
