@@ -2599,15 +2599,16 @@ async function tkPaint() {
   el.querySelector('.tkv-o').classList.toggle('on', TKV.orig);
   const stage = el.querySelector('.tkv-stage'); stage.classList.remove('zoom');
   let src = await tkGet(q.file);
-  if (!src && !q.data && !tkLocal(q.file) && IN() && navigator.onLine !== false) {
-    stage.innerHTML = '<div class="tkv-miss">티켓을 받는 중…</div>';
+  if (!src && (!q.data || TKV.orig) && !tkLocal(q.file) && IN() && navigator.onLine !== false) {
+    stage.innerHTML = '<div class="tkv-miss">' + (TKV.orig ? '원본을' : '티켓을') + ' 받는 중…</div>';
     try { const r = await call('ticketImg', q.file); if (r && r.b64) { src = 'data:' + (r.mime || 'image/jpeg') + ';base64,' + r.b64; tkPut(q.file, src); } } catch (er) {}
   }
   if (!TKV || TKV.l[TKV.i] !== e) return;
   if (TKV.orig) { stage.innerHTML = src ? '<div class="tkv-orig"><img src="' + src + '" alt="원본 바우처"><small>원본 바우처 · 누르면 크게</small></div>' : '<div class="tkv-miss"><b>원본이 이 휴대폰에 아직 없어요</b>인터넷이 되면 저절로 받아요.</div>'; return; }
   const code = await tkCodeHtml(q, src);
   if (!TKV || TKV.l[TKV.i] !== e || TKV.orig) return;
-  stage.innerHTML = tkPassHtml(e, code);
+  // 원본 열기 — 오른쪽 위 작은 단추를 못 보고 지나치지 않게 QR 바로 아래에도(2026-12-28). USJ처럼 「고친 표는 안 받음」이라고 적힌 표가 있음
+  stage.innerHTML = tkPassHtml(e, code) + (q.file ? '<button class="tkv-olink" data-tk="orig">' + ic('ticket') + '<span>원본 열기<small>직원이 원본을 보자고 하면 눌러요</small></span></button>' : '');
 }
 function tkClose(fromNav) {
   if (!TKV) return;
@@ -4656,6 +4657,9 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '10.6', d: '2026-12-28', title: '티켓 원본을 바로 열어요', items: [
+    ['ticket', 'var(--sky)', 'QR 아래 「원본 열기」', '티켓을 크게 띄우면 QR 아래에 「원본 열기」가 있어요. 직원이 원본을 보자고 하면 눌러 주세요. 한 번 받아 둔 원본은 인터넷이 없어도 열려요.'],
+    ['bulb', 'var(--coral)', '유니버설은 클룩 바우처 먼저', '유니버설 티켓에는 고치거나 캡처한 것은 받지 않는다고 적혀 있어요. 입구에서는 클룩 앱의 바우처나 뽑아 간 종이를 먼저 보여 주세요.']] },
   { v: '10.5', d: '2026-12-23', title: '메뉴를 고르고 일본어로 주문해요', items: [
     ['food', 'var(--coral)', '식당마다 메뉴와 주문 도움', '일정의 식당 카드에서 「메뉴·주문」을 누르면 메뉴 설명과 값이 우리말로 나와요. 먹을 것을 담으면 합계가 저절로 계산되고, 「주문 보여 주기」를 누르면 일본어 주문이 크게 떠서 점원에게 보여 주면 돼요.'],
     ['bag', 'var(--sun)', '시장과 간식도 말하기 쉽게', '구로몬 시장, 니시키 시장, 타코야키, 닌텐도 간식은 먹을 것마다 「말하기」를 누르면 일본어가 크게 떠요.'],
