@@ -173,7 +173,9 @@ const safeImg = u => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test
 const CATS = ['이동', '관광', '식사', '간식', '숙소', '쇼핑', '기타'];
 /* 쓴 돈은 일정보다 조금 더 나눔(2026-11-26) — 저장 값은 짧은 낱말 그대로, 화면엔 풀어 쓴 이름 */
 const SPEND_CATS = ['식사', '간식', '이동', '관광', '숙소', '쇼핑', '선물', '통신', '준비', '기타'];
-const SPEND_NAME = { 식사: '🍜 식사', 간식: '☕ 간식·카페', 이동: '🚆 교통', 관광: '🎟️ 입장·체험', 숙소: '🛏️ 숙소', 쇼핑: '🛍️ 쇼핑', 선물: '🎁 선물·기념품', 통신: '📶 유심·와이파이', 준비: '🛂 보험·여권·준비', 기타: '기타' };
+const SPEND_NAME = { 식사: '🍜 식사', 간식: '☕ 간식·카페', 이동: '🚆 교통', 관광: '🎟️ 입장·체험', 숙소: '🛏️ 숙소', 쇼핑: '🛍️ 쇼핑', 선물: '🎁 선물·기념품', 통신: '📶 유심·와이파이', 준비: '🛂 보험·여권·준비', 기타: '기타', 현금인출: '🏧 현금 인출 (쓴 돈 아님)' };
+/* 현금 인출(팀장님 2026-12-30) — 뽑은 돈은 쓴 돈이 아님. 금액은 wd 칸에, amount는 0으로 두어 서버 문서·노션·옛 판에서도 합계에 안 들어가게 */
+const CASH_OUT = '현금인출', isCashOut = s => s.cat === CASH_OUT;
 const SPEND_IC = { 이동: 'plane', 숙소: 'bed', 식사: 'bowl', 쇼핑: 'bag', 간식: 'cup', 관광: 'ticket', 선물: 'gift', 통신: 'plug', 준비: 'doc' };
 const cc = c => 'var(--c-' + (CATS.includes(c) || SPEND_CATS.includes(c) || c === '주차' ? c : '기타') + ')';
 const RECC = { 명소: '관광', 맛집: '식사', 쇼핑: '쇼핑', 팁: '이동', 숙소: '숙소' };
@@ -336,11 +338,13 @@ async function callP(fn, ...args) {
   const p = await askPass(); if (!p) { const e = new Error('취소했어요'); e.code = 'cancel'; throw e; }
   try { return await callX(p, fn, args); } catch (e) { if (e.code === 'need_pass') PASS_MEM = null; throw e; }
 }
+let WORKING = 0; // 보내는 중인 일(사진·고침) — 이때는 새 판으로 다시 열지 않음
 async function callX(px, fn, args) {
   let r; const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const tm = ac ? setTimeout(() => ac.abort(), SLOW_FN[fn] ? 90000 : 25000) : 0;
   const body = TOK ? { tok: TOK, me: ME, dev: devLabel(), fn, args } : { pass: PASS, wantTok: true, me: ME, dev: devLabel(), fn, args };
   if (px) body.pass = px;
+  const work = fn !== 'rev' && fn !== 'load'; if (work) WORKING++;
   try {
     try { r = await fetch(API, { method: 'POST', body: JSON.stringify(body), signal: ac ? ac.signal : undefined }); }
     catch (e) { const er = new Error('인터넷 연결을 확인해 주세요'); er.code = 'offline'; throw er; }
@@ -352,7 +356,7 @@ async function callX(px, fn, args) {
       const er = new Error(j.err === 'locked' ? '오늘 잘못된 암호가 너무 많이 들어와 새 기기는 내일 들어올 수 있어요. 이미 쓰던 가족 휴대폰은 그대로 돼요' : (j.msg || j.err)); er.code = j.err; throw er;
     }
     return j.v;
-  } finally { if (tm) clearTimeout(tm); }
+  } finally { if (tm) clearTimeout(tm); if (work) WORKING--; }
 }
 /** 암호 묻기 창 — 시트와 따로 떠서 열려 있던 창을 덮지 않음. 맞은 암호는 3분만 기억(연달아 물지 않게, 휴대폰에는 저장 안 함) */
 let PASS_MEM = null;
@@ -383,10 +387,11 @@ function wipeDevice(msg) {
 let flying = false, timer = 0, status = 'ok', INFLIGHT = null, RENDER_LATER = false;
 function setStatus(s) { status = s; const el = $('#sync'); if (el) paintSync(el); }
 /** 마지막으로 서버와 맞춘 때 — 오래 안 연 휴대폰이 옛 자료를 「구글에 저장됨」으로 보이던 것(시뮬레이션 2026-11-29) */
-function synced() { LS.set('pulledAt', Date.now()); }
+function synced() { BAD_N = 0; LS.set('pulledAt', Date.now()); }
 function staleTx() { const a = LS.get('pulledAt', 0), m = a ? (Date.now() - a) / 6e4 : 1e9; if (m < 30) return ''; return m >= 1e8 ? '자료 받는 중' : (m < 60 * 24 ? Math.max(1, Math.round(m / 60)) + '시간' : Math.round(m / 1440) + '일') + ' 전 자료'; }
 function paintSync(el) {
   const st = status === 'ok' ? staleTx() : '';
+  if (status === 'get') { el.className = 'sync wait'; el.innerHTML = '<i></i>새 내용 받는 중'; return; }
   el.className = 'sync ' + (status === 'ok' ? (st ? 'stale' : '') : status);
   el.innerHTML = '<i></i>' + (status === 'wait' ? '저장 중' : status === 'bad' ? (Q.length ? '보낼 것 ' + Q.length : '연결 안 됨') + (staleTx() && staleTx() !== '자료 받는 중' ? ' · ' + staleTx() : '') : st || '구글에 저장됨');
 }
@@ -414,7 +419,7 @@ async function flush() {
     const d = await call('apply', ops, { slim: true });
     Q = Q.filter(o => !INFLIGHT.has(o)); INFLIGHT = null;
     if (d && d.meta === undefined && d.rev != null) { // 새 서버: 판 번호만 받음 — 그 사이 다른 가족이 고쳤으면 전체를 받음
-      if (Number(d.prev) === Number(D.rev) && Number(d.rev) > Number(d.prev)) { D.rev = Number(d.rev); persist(); } else if (Number(d.rev) !== Number(D.rev)) setTimeout(pull, 50);
+      if (Number(d.prev) === Number(D.rev) && Number(d.rev) > Number(d.prev)) { D.rev = Number(d.rev); persist(); } else if (Number(d.rev) !== Number(D.rev)) setTimeout(() => pull(true), 50);
     } else adopt(d, true);
     synced(); setStatus('ok');
   } catch (e) {
@@ -444,20 +449,30 @@ function adopt(d, mine) {
 /** 다른 가족이 고친 것 알려 주기 */
 function othersChanged(d) {
   const seen = LS.get('seen', 0);
-  let max = seen; const who = {};
+  let max = seen, help = 0; const who = {};
   COLS.forEach(c => Object.values(d[c]).forEach(r => {
     if (!r || !r.ts) return;
     if (r.ts > max) max = r.ts;
     if (seen && r.ts > seen && r.by && r.by !== ME && r.by !== '하하' && r.by !== '도우미') who[r.by] = (who[r.by] || 0) + 1;
+    if (seen && r.ts > seen && r.by === '도우미') help++;
   }));
   LS.set('seen', max);
   const names = Object.keys(who);
   if (names.length) toast(names.map(n => ((fam(n) || {}).role || n) + '가 ' + who[n] + '개').join(', ') + ' 고쳤어요');
+  else if (help) toast('여행 내용이 새로 바뀌었어요');
 }
-async function pull() {
+/* 받는 데 7초쯤 걸리는데 그동안 옛 내용에 「구글에 저장됨」이라고 보이던 것 → 「새 내용 받는 중」. 한꺼번에 두 번 받지 않음(2026-12-30) */
+let PULL_P = null, PULL_AT = 0, BAD_N = 0;
+function pull(again) {
+  if (PULL_P && again !== true && Date.now() - PULL_AT < 20000) return PULL_P;
+  PULL_AT = Date.now(); const p = PULL_P = pullNow().finally(() => { if (PULL_P === p) PULL_P = null; }); return p;
+}
+function soon() { if (BAD_N < 3) setTimeout(() => poll(true), [3000, 6000, 12000][BAD_N++]); } // 앱을 여는 순간엔 인터넷이 덜 붙어 실패하기 쉬움 → 곧 다시
+async function pullNow() {
   if (flying) { setTimeout(pull, 1500); return; }
+  setStatus('get');
   try { adopt(await call('load')); synced(); setStatus(Q.length ? 'wait' : 'ok'); if (Q.length) kick(); setTimeout(tkSync, 300); setTimeout(secCheck, 4000); }
-  catch (e) { if (e.code === 'pass') relock(); else setStatus('bad'); }
+  catch (e) { if (e.code === 'pass') relock(); else { setStatus('bad'); soon(); } }
 }
 let POLL_AT = 0; // 앱으로 돌아올 때마다 묻되 5초 안에는 다시 묻지 않음(서버·전지 아끼기, 2026-11-27)
 async function poll(force) {
@@ -465,11 +480,12 @@ async function poll(force) {
   if (!force && Date.now() - POLL_AT < 5000) return;
   POLL_AT = Date.now();
   if (Q.length) return kick(0);
-  try { const r = await call('rev'); if (r !== D.rev) pull(); else { synced(); setStatus('ok'); } } catch (e) { setStatus('bad'); }
+  try { const r = await call('rev'); if (r !== D.rev) pull(); else { synced(); setStatus('ok'); } } catch (e) { setStatus('bad'); soon(); }
 }
 setInterval(() => { if (ECO() && Date.now() - POLL_AT < 60000) return; poll(true); }, 15000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
-window.addEventListener('online', () => poll(true));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { BAD_N = 0; poll(); } });
+window.addEventListener('pageshow', e => { if (e.persisted) { BAD_N = 0; poll(true); } });
+window.addEventListener('online', () => { BAD_N = 0; poll(true); });
 function relock() { PASS = ''; TOK = ''; LS.del('pass'); LS.del('tok'); toast('가족 암호를 다시 넣어 주세요'); render(); }
 
 /* ---------- 표지 그림 (코드로 그린 하늘·해·구름·도시) ---------- */
@@ -2113,11 +2129,21 @@ function budgetBoard(t, bg, sp, spent) {
     '<div class="bud-bar" role="img" aria-label="예산 ' + manWon(bg.total) + ' 가운데 미리 낸 돈 ' + manWon(pre) + ', 여행 중 쓴 돈 ' + manWon(during) + ', 남은 예산 ' + manWon(Math.max(0, left)) + '"><i class="pre" style="width:' + w(pre) + '"></i><i class="dur" style="width:' + w(during) + '"></i></div>' +
     '<div class="bud-key"><span><i class="pre"></i>미리 낸 돈 <b class="num">' + manWon(pre) + '</b>' + fxk(pre) + '</span><span><i class="dur"></i>여행 중 <b class="num">' + manWon(during) + '</b>' + fxk(during) + '</span><span><i class="left"></i>남음 <b class="num">' + manWon(Math.max(0, left)) + '</b>' + fxk(Math.max(0, left)) + '</span></div>';
 }
+/** 현금 — 뽑은 돈 · 현금으로 쓴 돈 · 남은 현금 (여행지 돈으로 적은 것만 셈) */
+function cashCard(t, sp, outs) {
+  if (!outs.length) return '';
+  const mine = s => (s.cur || t.cur) === t.cur, u = unit(t.cur), w = x => t.cur === 'KRW' ? '' : '<small class="fx">≈ ' + manWon(toWon(t, x, t.cur)) + '</small>';
+  const got = outs.filter(mine).reduce((q, s) => q + (Number(s.wd) || 0), 0), used = sp.filter(s => s.pay === '현금' && mine(s)).reduce((q, s) => q + (Number(s.amount) || 0), 0), left = got - used;
+  const row = (icn, col, a, b, x) => '<div><span>' + ib(icn, col, 1) + a + '<small>' + b + '</small></span><b class="num">' + comma(x) + u + w(x) + '</b></div>';
+  return '<div class="sec"><div class="sec-h"><h3 class="ih">' + ib('wallet', 'var(--mint)', 1) + '현금</h3><span class="muted small">뽑은 돈은 쓴 돈에 안 들어가요</span></div><div class="card"><div class="brows" style="margin-top:0;border-top:0">' +
+    row('wallet', 'var(--mint)', '뽑은 현금', outs.length + '번', got) + row('receipt', 'var(--coral)', '현금으로 쓴 돈', '「현금」으로 적은 것', used) + row('money', 'var(--sun)', left < 0 ? '뽑은 것보다 더 씀' : '남은 현금', '적은 것 기준', Math.abs(left)) + '</div>' +
+    outs.map(s => '<button class="row" data-act="spend-edit" data-v="' + esc(s.id) + '">' + ib('wallet', 'var(--mint)', 1) + '<span class="body"><div class="t">' + esc(s.title) + '</div><div class="m">' + esc(md(s.date)) + (s.payer ? ' · ' + esc(s.payer) : '') + ' · 눌러서 고치기</div></span><span class="amt num">' + comma(s.wd) + unit(s.cur || t.cur) + '</span></button>').join('') + '</div></div>';
+}
 function moneyTab(t) {
   const mem = t.members || [];
   const split = t.splitMode !== 'one'; // 기본은 「자녀 몫」 정산 (팀장님 2026-11-26)
   const bg = budgetOf(t);
-  const sp = live('spends', t.id).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.ts - a.ts);
+  const spAll = live('spends', t.id).sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.ts - a.ts), sp = spAll.filter(s => !isCashOut(s)), outs = spAll.filter(isCashOut);
   const spent = spentWon(t), shared = sp.filter(s => s.share !== '개인');
   const pctUsed = bg.total ? Math.min(100, Math.round(spent / bg.total * 100)) : 0;
   const fxb = x => { const f = locWon(t, x); return f ? '<small class="fx">' + f + '</small>' : ''; };
@@ -2145,6 +2171,7 @@ function moneyTab(t) {
   const byPay = {}; sp.forEach(s => { const k = s.pay || '정하지 않음'; byPay[k] = (byPay[k] || 0) + spWon(t, s); });
   if (sp.length) h += '<div class="paychips">' + Object.entries(byPay).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<span class="pill">' + (PAY_IC[k] || '•') + ' ' + esc(k) + ' <b class="num">' + manWon(v) + '</b></span>').join('') + '</div>';
   h += '</div>';
+  h += cashCard(t, sp, outs);
   // 정산 — 1/n이 아니라 「각자 낼 몫」: 몫은 팀장님이 정하고, 지갑 주인(기본 임요한)의 몫은 나머지 · 들어온 돈(자녀가 나중에 낸 돈)은 따로 적음
   h += '<div class="sec"><img class="settle-art" src="img/settle-family.webp" alt=""><div class="sec-h"><h3 class="ih">' + ib('money', 'var(--mint)', 1) + '정산</h3></div><div class="seg" style="margin-bottom:10px"><button class="' + (!split ? 'on' : '') + '" data-act="split" data-v="one">한 지갑 (정산 안 함)</button><button class="' + (split ? 'on' : '') + '" data-act="split" data-v="split">자녀 몫 정산</button></div>';
   if (!split) h += '<div class="card muted">가족 공동 지갑으로 써요. 위 「누가 냈나」에서 누가 결제했는지만 봐요. 자녀가 낼 몫을 정하려면 「자녀 몫 정산」을 눌러요.</div>';
@@ -3654,7 +3681,7 @@ const F = {
     { k: 'amount', label: '얼마', type: 'number', huge: 1, ph: '0' },
     { k: 'cur', label: '돈', type: 'opts', options: [...new Set([t.cur || 'KRW', 'KRW', rec && rec.cur].filter(c => c && CUR[c]))], names: CUR },
     { k: 'title', label: '어디서 · 무엇을', ph: '예: 구로몬 시장 점심' },
-    { k: 'cat', label: '무엇에 썼나', type: 'opts', options: SPEND_CATS, names: SPEND_NAME },
+    { k: 'cat', label: '무엇에 썼나', type: 'opts', options: [...SPEND_CATS, CASH_OUT], names: SPEND_NAME },
     { k: 'payer', label: '낸 사람', type: 'opts', options: t.members || [] },
     { k: 'pay', label: '어떻게 냈나', type: 'opts', options: PAYS },
     { k: 'share', label: '누구 돈', type: 'opts', options: ['함께', '개인'], names: { 함께: '👨‍👩‍👧‍👦 가족 함께', 개인: '🙋 개인 (내 몫만)' } },
@@ -3706,13 +3733,13 @@ function editRec(kind, t, rec, opts) {
   const snap = !isNew && D[c] && D[c][rec.id] ? JSON.parse(JSON.stringify(D[c][rec.id])) : null; // 창을 연 때의 기록
   form((isNew ? '새 ' : '') + TITLE[kind], F[kind](t, rec), rec, vals => {
     if (kind === 'spend' && !(vals.amount > 0)) return toast('얼마인지 적어 주세요');
-    if (kind === 'spend' && !vals.title) vals.title = vals.cat || '쓴 돈';
-    if (kind === 'spend' && vals.pay) LS.set('lastPay', vals.pay);
+    if (kind === 'spend' && !vals.title) vals.title = vals.cat === CASH_OUT ? '현금 인출' : vals.cat || '쓴 돈';
+    if (kind === 'spend' && vals.pay && vals.cat !== CASH_OUT) LS.set('lastPay', vals.pay);
     if (kind === 'park' && !vals.spot) vals.spot = '주차 위치';
     if (kind === 'note' && !vals.text && SHEET.photo && SHEET.photo.thumb) vals.text = '📷'; // 사진만 있어도 일기로(시뮬레이션 2026-11-29)
     if (!vals[MAIN[kind]]) return toast(kind === 'note' ? '한 줄 적거나 사진을 붙여 주세요' : '내용을 적어 주세요');
     if (kind === 'spend' && isNew && !SHEET.dupOk) {
-      const dup = live('spends', t.id).find(s => s.date === vals.date && Number(s.amount) === vals.amount);
+      const dup = live('spends', t.id).find(s => s.date === vals.date && Number(s.wd || s.amount) === vals.amount);
       if (dup) { SHEET.dupOk = true; return toast('같은 날 같은 금액(' + dup.title + ')이 이미 있어요. 한 번 더 누르면 저장해요'); }
     }
     const ph = SHEET.photo;
@@ -3723,6 +3750,7 @@ function editRec(kind, t, rec, opts) {
     if (cur) { mine = {}; Object.keys(rec).forEach(k => { if (!same(rec[k], snap[k])) mine[k] = rec[k]; }); Object.keys(vals).forEach(k => { if (!same(vals[k], snap[k])) mine[k] = vals[k]; else delete mine[k]; }); }
     const out = Object.assign({}, cur || rec, mine, { id: rec.id || uid(kind[0]), trip: t.id });
     if (kind === 'spend' && (isNew || !out.rate || 'cur' in mine)) { const r = rateNow(t, out.cur); if (r) out.rate = r; else delete out.rate; } // 적는 때의 환율을 함께 남김
+    if (kind === 'spend') { if (isCashOut(out)) { out.wd = Number(out.amount) || 0; out.amount = 0; } else delete out.wd; }
     if (ph && ph.thumb) out.thumb = ph.thumb;
     delete out.photo;
     const saved = put(c, out);
@@ -3731,7 +3759,7 @@ function editRec(kind, t, rec, opts) {
     if (kind === 'item' && (saved.place || saved.addr) && (saved.lat == null || (cur && ('place' in mine || 'addr' in mine)))) { const q = saved.place || saved.addr; if (saved.geoq !== q) setTimeout(() => geoFill([{ r: Object.assign({}, saved, { geoq: '' }), q, c: 'items', t }]).then(() => { if (D.items[saved.id] && D.items[saved.id].lat != null) render(); }), 300); }
     closeSheet();
     if (kind === 'booking' && (out.kind === '항공' || out.kind === '티켓') && out.date && isNew) offerPlan(t, out);
-    else toast(kind === 'spend' ? manWon(spWon(t, out)) + ' 적었어요' : '저장했어요');
+    else toast(kind === 'spend' && isCashOut(out) ? '현금 인출로 적었어요 — 쓴 돈에는 안 들어가요' : kind === 'spend' ? manWon(spWon(t, out)) + ' 적었어요' : '저장했어요');
   }, isNew ? null : () => { remove(c, rec.id, TITLE[kind]); closeSheet(); }, Object.assign({ attach: !!photoKinds[kind], geo: kind === 'park' }, opts));
 }
 /** 사진 원본이 드라이브에 올라가면 기록에 링크를 붙임 */
@@ -3984,7 +4012,7 @@ document.addEventListener('click', e => {
     'tk-add': () => tkAdd(v),
     'tk-add-photo': () => tkAdd(v, 1),
     'spend-new': () => editRec('spend', t, { pay: LS.get('lastPay', '카드'), share: '함께', date: (today() >= t.start && today() <= t.end) ? today() : t.start, cur: t.cur, cat: '식사', payer: (t.members || []).includes(ME) ? ME : '', split: (t.members || []).slice() }, { focus: 'amount' }),
-    'spend-edit': () => editRec('spend', t, D.spends[v]),
+    'spend-edit': () => { const s = D.spends[v]; editRec('spend', t, s && isCashOut(s) ? Object.assign({}, s, { amount: Number(s.wd) || 0 }) : s); },
     'check-new': () => { const k = UI.prepTab || ''; editRec('check', t, { cat: k === 'todo' ? '출발 전' : k.startsWith('p:') ? '옷' : '기타', who: '', owner: k.startsWith('p:') ? k.slice(2) : '' }); },
     'prep-tab': () => { UI.prepTab = v; render(); },
     'prep-add': () => { UI.prepTab = v; A['check-new'](); },
@@ -4153,7 +4181,7 @@ function copyTrip(t) {
 async function exportTo(fn, tripId, name) {
   if (Q.length) await flush();
   toast(name + '에 기록하는 중…');
-  try { const r = await call(fn, tripId, ME); await pull(); linkSheet(name + '에 기록했어요', r.url); }
+  try { const r = await call(fn, tripId, ME); await pull(true); linkSheet(name + '에 기록했어요', r.url); }
   catch (er) { openSheet('<h2>' + esc(name) + ' 기록이 안 됐어요</h2><p class="muted">' + esc(er.message) + '</p>' + (fn === 'exportNotion' ? '<button class="btn pri wide big" data-act="notion-edit">노션 연결하기</button>' : '') + '<div class="sheet-acts"><button class="btn" data-act="sheet-close">닫기</button></div>'); }
 }
 function linkSheet(title, url) {
@@ -4600,7 +4628,7 @@ function findDocs(t) {
       r.kind === '팁' ? '' : '<a class="btn" href="' + esc(mapUrl(r.map || r.name)) + '" target="_blank" rel="noopener">' + ic('pin') + '지도</a><button class="btn pri" data-act="rec-add" data-v="' + esc(r.id) + '">일정에 넣기</button>') }));
   live('places').filter(ok).forEach(x => add({ k: '가 본 곳', trip: x.trip, t: x.name, m: [(D.trips[x.trip] || {}).title, x.cat, x.memo].filter(Boolean).join(' · '), ic: 'star', col: 'var(--sun)', f: [[x.name, 1, 1], [x.memo, .65], [x.cat, .5]], go: () => findFire('place-edit', x.id) }));
   live('notes').filter(ok).forEach(n => add({ k: '일기', trip: n.trip, t: String(n.text || '').replace(/\s+/g, ' ').slice(0, 60) || '사진', m: [n.by, n.date && md(n.date), (D.trips[n.trip] || {}).title].filter(Boolean).join(' · '), ic: 'memory', col: 'var(--pink)', f: [[n.text, .95], [dw(n.date), .5]], go: () => findFire('note-edit', n.id) }));
-  live('spends').filter(ok).forEach(x => add({ k: '경비', trip: x.trip, t: x.title || x.cat || '경비', m: [x.date && md(x.date), comma(x.amount) + unit(x.cur || (D.trips[x.trip] || {}).cur), x.payer && whoName(x.payer)].filter(Boolean).join(' · '), ic: 'money', col: cc(x.cat), f: [[x.title, 1, 1], [x.memo, .6], [x.cat, .6], [dw(x.date), .5]], go: () => findFire('spend-edit', x.id) }));
+  live('spends').filter(ok).forEach(x => add({ k: '경비', trip: x.trip, t: x.title || x.cat || '경비', m: [x.date && md(x.date), comma(x.wd || x.amount) + unit(x.cur || (D.trips[x.trip] || {}).cur), x.payer && whoName(x.payer)].filter(Boolean).join(' · '), ic: 'money', col: cc(x.cat), f: [[x.title, 1, 1], [x.memo, .6], [x.cat, .6], [dw(x.date), .5]], go: () => findFire('spend-edit', x.id) }));
   live('memos').filter(m => ok(m) && (!m.secret || m.owner === ME)).forEach(m => add({ k: '메모', trip: m.trip, t: String(m.text || '').replace(/\s+/g, ' ').slice(0, 60), m: [m.secret ? '🔒 나만 보기' : '', m.owner || m.by].filter(Boolean).join(' · '), ic: 'pen', col: 'var(--sun)', f: [[m.text, .95]], go: () => m.owner === ME ? memoEdit(D.trips[m.trip], m) : sheet('메모', '<p class="find-p">' + esc(m.text) + '</p>') }));
   live('trips').forEach(x => add({ k: '여행', t: x.title, m: [x.place, x.start && x.start.replace(/-/g, '.')].filter(Boolean).join(' · '), ic: 'plane', col: 'var(--sky)', f: [[x.title, 1, 1], [x.place, .95, 1], [x.story, .5], [x.start && x.start.slice(0, 4) + '년 ' + dw(x.start), .6]], go: () => go(tripUrl(x.id)) }));
   if (t) {
@@ -4718,6 +4746,10 @@ function findGo(n) {
 
 /* ---------- 새 소식 (바뀐 것을 엽서로) ---------- */
 const NEWS = [
+  { v: '11.1', d: '2026-12-30', title: '새 내용이 저절로 바로 보여요', items: [
+    ['sync', 'var(--mint)', '껐다 켜지 않아도 돼요', '앱이 새로 바뀌면 열자마자 스스로 새 판으로 다시 열려요. 무언가 적는 중이거나 창·티켓을 보고 있을 때는 기다렸다가, 끝나면 바꿔요.'],
+    ['plan', 'var(--sky)', '받는 중인지 보여요', '바뀐 일정을 가져오는 몇 초 동안 위쪽에 「새 내용 받는 중」이 나오고, 다 받으면 바뀌었다고 알려 줘요.'],
+    ['wallet', 'var(--coral)', '현금 인출은 따로 세요', '뽑은 현금은 쓴 돈에 넣지 않아요. 지갑의 경비에서 뽑은 현금·현금으로 쓴 돈·남은 현금을 한눈에 봐요. 적을 때는 「무엇에 썼나」에서 「현금 인출」을 골라요.']] },
   { v: '11.0', d: '2026-12-29', title: '라피트 표는 현장 발권이에요', items: [
     ['ticket', 'var(--coral)', '티켓에 「현장 발권」으로 보여요', '라피트 QR은 60초마다 바뀌어서 캡처한 그림은 안 돼요. 지갑의 라피트 표를 누르면 개찰구 앞에서 여는 순서가 나와요.']] },
   { v: '10.9', d: '2026-12-28', title: '떠나기 전 마지막 점검을 마쳤어요', items: [
@@ -5083,34 +5115,53 @@ if (IN()) pull().then(() => { if (!location.hash || location.hash === '#') { sta
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 /* 새 판이 올라왔는데 휴대폰이 옛 화면을 붙들고 있으면 — 기억해 둔 화면을 지우고 새로 열기 */
 const APP_V = ((document.querySelector('script[src*="app.js"]') || {}).src || '').replace(/.*[?&]v=(\d+).*/, '$1');
-let FRESH_LATER = false;
-async function freshCheck() {
-  if (location.protocol !== 'https:' || !APP_V) return;
+let FRESH_LATER = false, FRESH_ON = false, FRESH_T = 0;
+// 암호·이름 고르기·적는 중·창이 열려 있을 때·보내는 중엔 새로 열지 않음 — 넣던 암호가 지워져 「안 넘어가요」처럼 보이던 것(2026-11-26). 끝나면 바로 이어서 새로 엶
+function freshBusy() {
+  const ae = document.activeElement;
+  return !IN() || !ME || LOGGING || flying || WORKING > 0 || !$('#sheet').hidden || !!TKV || !!RB || !!document.querySelector('.pgate') || !!(ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName)) ||
+    [...document.querySelectorAll('#app textarea, #app input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=search])')].some(x => x.value && x.value !== x.defaultValue);
+}
+async function freshCheck(n) {
+  n = Number(n) || 0;
+  if (location.protocol !== 'https:' || !APP_V || FRESH_ON || document.hidden) return;
+  FRESH_ON = true; clearTimeout(FRESH_T); let again = 0;
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 10000);
   try {
-    const html = await (await fetch('index.html?fresh=' + Date.now(), { cache: 'no-store' })).text();
-    const nv = (/app\.js\?v=(\d+)/.exec(html) || [])[1];
-    if (!nv || nv === APP_V) return;
-    // 암호·이름 고르기·입력 중·창이 열려 있을 땐 새로 열지 않음 — 넣던 암호가 지워져 「안 넘어가요」처럼 보이던 것(2026-11-26)
-    const ae = document.activeElement;
-    if (!IN() || !ME || LOGGING || !$('#sheet').hidden || (typeof TKV !== 'undefined' && TKV) || (ae && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { FRESH_LATER = true; return; }
-    if (sessionStorage.getItem('haha.fresh') === nv) return;
-    sessionStorage.setItem('haha.fresh', nv);
+    const r = await fetch('index.html?fresh=' + Date.now(), { cache: 'no-store', signal: ac.signal });
+    if (!r.ok) throw new Error('fresh');
+    const nv = (/app\.js\?v=(\d+)/.exec(await r.text()) || [])[1];
+    if (!nv || Number(nv) <= Number(APP_V)) return;
+    if (freshBusy()) { FRESH_LATER = true; return; }
+    // 다시 열어도 옛 화면이면 두 번까지 더 해 보고 쉼(끝없이 다시 열지 않게)
+    let tr = {}; try { tr = JSON.parse(sessionStorage.getItem('haha.fresh2')) || {}; } catch (e) {}
+    const age = Date.now() - (tr.t || 0); if (tr.v !== nv || age > 10 * 60000) tr = { v: nv, n: 0 };
+    if (tr.n >= 3) return;
+    if (tr.n && age < 8000) { again = 8000; return; }
     // 받아 둔 화면을 먼저 지우지 않음 — 새 판을 다 받은 뒤에만 다시 엶(약한 로밍에서 다시 열다 끊기면 빈 화면이 되던 것, 시뮬레이션 2026-11-29). 옛 캐시는 새 서비스 워커가 켜질 때 지움
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
     if (reg) {
       const ok = await new Promise(res => {
         let fin = false; const end = v => { if (!fin) { fin = true; res(v); } };
         setTimeout(() => end(false), 45000);
-        const watch = w => { if (!w) return; if (w.state === 'activated') return end(true); w.addEventListener('statechange', () => { if (w.state === 'activated') end(true); else if (w.state === 'redundant') end(false); }); };
+        // 새 판을 다 받았으면(installed) 켜지기를 3초만 기다림 — 뒤에서 그림을 받는 중이면 옛 일꾼이 안 비켜 45초를 헛기다리던 것(2026-12-30)
+        const seen = w => { if (w.state === 'activated') end(true); else if (w.state === 'redundant') end(false); else if (w.state !== 'installing') setTimeout(() => end(true), 3000); };
+        const watch = w => { if (!w) return; w.addEventListener('statechange', () => seen(w)); seen(w); };
         reg.addEventListener('updatefound', () => watch(reg.installing));
         reg.update().then(() => { const w = reg.installing || reg.waiting; if (w) watch(w); else end(true); }).catch(() => end(false));
       });
-      if (!ok) { sessionStorage.removeItem('haha.fresh'); return; } // 다 못 받았으면 지금 화면 그대로, 다음에 다시
+      if (!ok) { again = 15000; return; } // 다 못 받았으면 지금 화면 그대로, 조금 뒤 다시
     }
+    if (freshBusy() || document.hidden) { FRESH_LATER = true; return; } // 받는 사이 적기 시작했으면 기다림
+    sessionStorage.setItem('haha.fresh2', JSON.stringify({ v: nv, n: tr.n + 1, t: Date.now() }));
     location.reload();
-  } catch (e) {}
+  } catch (e) { again = [3000, 8000, 20000, 60000][n] || 0; }
+  finally { clearTimeout(tm); FRESH_ON = false; if (again && n < 8) FRESH_T = setTimeout(() => freshCheck(n + 1), again); }
 }
 freshCheck();
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') freshCheck(); });
-setInterval(() => { if (document.visibilityState === 'visible') freshCheck(); }, 10 * 60000); // PC처럼 창을 켜 둔 채 쓰는 화면도 새 판을 받게(2026-12-10)
+document.addEventListener('visibilitychange', () => { if (!document.hidden) freshCheck(); });
+window.addEventListener('pageshow', e => { if (e.persisted) freshCheck(); });
+window.addEventListener('online', () => freshCheck());
+setInterval(() => { if (FRESH_LATER && !document.hidden && !freshBusy()) { FRESH_LATER = false; freshCheck(); } }, 2000);
+setInterval(() => freshCheck(), 3 * 60000); // 켜 둔 채 쓰는 화면도 새 판을 받게(2026-12-10, 10분 → 3분)
 })();
